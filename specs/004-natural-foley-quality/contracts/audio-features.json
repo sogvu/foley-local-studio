@@ -1,0 +1,17 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AudioFeatures",
+  "type": "object",
+  "required": ["version", "spectralCentroid", "rmsEnergy", "zeroCrossingRate", "spectralFlux", "duration", "computedAt"],
+  "properties": {
+    "version": { "type": "string", "pattern": "^v\\d+$" },
+    "spectralCentroid": { "type": "number", "minimum": 0 },
+    "rmsEnergy": { "type": "number", "minimum": 0, "maximum": 1 },
+    "zeroCrossingRate": { "type": "number", "minimum": 0, "maximum": 1 },
+    "spectralFlux": { "type": "number", "minimum": 0 },
+    "mfcc": { "type": "array", "items": { "type": "number" }, "minItems": 13, "maxItems": 13 },
+    "duration": { "type": "number", "minimum": 0 },
+    "computedAt": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

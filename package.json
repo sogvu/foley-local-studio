@@ -1,0 +1,16 @@
+{
+  "name": "foley-local-studio",
+  "productName": "Foley Local Studio",
+  "version": "0.5.0",
+  "description": "Local vision agent with Epidemic SFX and Premiere WAV export",
+  "private": true,
+  "main": "src/main.cjs",
+  "scripts": {
+    "start": "node scripts/run.cjs",
+    "setup": "node scripts/setup.cjs",
+    "test": "node --test test/*.test.cjs",
+    "smoke": "node scripts/smoke.cjs",
+    "smoke:api": "node scripts/api-smoke.cjs",
+    "package": "node scripts/package.cjs"
+  }
+}

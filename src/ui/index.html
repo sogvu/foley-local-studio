@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' foley-media: data:; media-src 'self' foley-media:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Foley Local Studio</title>
+  <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="settings.css"><link rel="stylesheet" href="light.css"><link rel="stylesheet" href="workflow.css"><link rel="stylesheet" href="studio.css">
+</head>
+<body data-page="video">
+
+  <div class="app-shell">
+    <nav class="step-nav" aria-label="Các bước biên tập">
+      <div class="sidebar-brand"><img class="brand-logo" src="assets/3s-media-logo.png" alt="3S Media"><div><strong>Foley Studio</strong><span>Âm thanh theo từng khoảnh khắc</span></div></div><div class="nav-label">KHÔNG GIAN LÀM VIỆC</div>
+      <button class="step-link active" data-page="video" aria-current="step"><span class="step-number"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="13" height="14" rx="3"/><path d="m16 10 5-3v10l-5-3"/></svg></span><span>Video<small>Chọn nguồn hình</small></span></button>
+      <button class="step-link" data-page="library"><span class="step-number"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4Z"/></svg></span><span>AI chọn SFX<small>Tự tìm & gắn âm</small></span></button>
+      <button class="step-link" data-page="edit"><span class="step-number"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6M8 5v14M12 8v8M16 3v18M20 9v6"/></svg></span><span>Nghe & chỉnh<small>Duyệt bản dựng tự động</small></span></button>
+      <button class="step-link" data-page="export"><span class="step-number"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 15v5h14v-5"/></svg></span><span>Xuất Premiere<small>Kiểm tra & xuất track</small></span></button>
+      <div class="nav-bottom"><p id="navLibraryCount">Kho âm đã được ghi nhớ</p><button id="settingsButton" class="quiet">⚙ AI local & Epidemic</button><span>Foley Local Studio · 0.5.0</span></div>
+    </nav>
+    <main class="page-host">  <header class="topbar">
+    <div class="studio-context"><span class="context-dot"></span><span>Không gian dựng âm</span><span class="context-tag">LOCAL STUDIO</span></div>
+    <div class="top-actions"><button id="openProject" class="quiet">Mở dự án</button><button id="saveProject" class="secondary" disabled>Lưu dự án</button></div>
+  </header>
+      <section id="page-video" class="workflow-page" aria-labelledby="videoPageTitle">
+        <div class="page-heading"><div><span class="eyebrow">BƯỚC 1 / 4</span><h1 id="videoPageTitle">Mỗi khoảnh khắc, một lớp âm</h1><p>Chọn video của anh, để AI tìm âm phù hợp, rồi nghe và duyệt từng mốc.</p></div></div>
+        <div class="video-layout"><div id="videoPreviewMount"></div><div class="source-card card"><span class="card-kicker">VIDEO NGUỒN</span><h2>Thêm video của anh</h2>      <button id="openVideo" class="import-button"><b>＋</b><span>Chọn video trên máy<small>MP4, MOV, MKV và các định dạng khác</small></span></button>
+      <div id="videoMeta" class="meta muted">Chưa chọn video</div>
+<p class="supporting">File nguồn được giữ nguyên trong suốt quá trình dựng.</p><div class="source-demo"><span>Muốn thử trước?</span><button id="demo" class="quiet wide">Mở demo 6 giây</button></div></div></div>
+        <div class="page-bottom"><span id="videoStepHint">Chọn video để bắt đầu dựng âm thanh.</span><button class="primary" data-go="library">Tiếp tục: AI chọn SFX →</button></div>
+      </section>
+      <section id="page-library" class="workflow-page" hidden aria-labelledby="libraryPageTitle">
+        <div class="page-heading"><div><span class="eyebrow">BƯỚC 2 / 4</span><h1 id="libraryPageTitle">Để AI chọn âm cho video</h1><p>AI xem hành động, tìm file trong kho đã lưu và tự gắn vào timeline.</p></div><button class="primary" data-go="edit">Nghe & chỉnh →</button></div>
+        <section class="auto-card card" aria-labelledby="autoTitle"><div class="auto-intro"><span class="card-kicker">DỰNG ÂM THANH TỰ ĐỘNG</span><h2 id="autoTitle">Từ video đến âm thanh phù hợp</h2><div class="auto-stages"><span><b>1</b> Xem hành động</span><i>→</i><span><b>2</b> Chọn SFX trong kho</span><i>→</i><span><b>3</b> Gắn đúng mốc</span></div><p id="autoSource" class="supporting">Chọn video ở bước 1 để bắt đầu.</p><div id="autoLibrary" class="auto-library"></div><p class="supporting">Anh không cần tự tìm và gắn từng âm. Những âm không đủ phù hợp sẽ được bỏ qua.</p></div><div class="auto-options"><div class="auto-provider"><span id="autoProviderLabel">AI local</span><button id="autoSettings" class="text-button">Cài đặt Agent</button></div><label class="field">Nguồn SFX<select id="sfxSource"><option value="epidemic">Epidemic Sound</option><option value="combined">Kho local + Epidemic</option><option value="local">Chỉ kho local</option></select></label><div class="range-fields"><label class="field">Từ giây<input id="autoStart" type="number" value="0" min="0" step="0.1"></label><label class="field">Đến giây<input id="autoEnd" type="number" value="0" min="0" step="0.1"></label></div><button id="autoFullClip" class="quiet full-clip">↔ Chọn toàn bộ clip</button><p id="autoRangeNote" class="hint"></p><p class="local-privacy">Video được đọc trên máy. Chỉ mô tả âm cần tìm gửi tới Epidemic; không gửi video hay kho âm lên AI cloud.</p><div id="autoPlan" class="hint">Chọn video để xem kế hoạch.</div><details class="auto-budget"><summary>Giới hạn tìm / tải Epidemic</summary><div class="range-fields"><label class="field">Lượt tìm tối đa<input id="maxSearches" type="number" min="1" max="1000" value="10"></label><label class="field">File tải mới tối đa<input id="maxDownloads" type="number" min="1" max="1000" value="5"></label></div><p class="hint">Không tự vượt giới hạn. File đã tải được dùng lại khi còn hợp lệ.</p></details><button id="autoSound" class="primary wide" disabled>✦ Agent tự tìm & gắn SFX</button><p class="hint">Ưu tiên âm tự nhiên. Chỉ tải khi tài khoản có quyền; âm tự gắn cần nghe duyệt.</p></div></section><div id="autoResult" class="auto-result card" role="status" hidden></div><details id="libraryTools" class="library-tools"><summary>Quản lý kho SFX & nghe thử thủ công</summary>
+        <div class="library-page-layout"><div class="library-setup card"><span class="card-kicker">THƯ MỤC ĐÃ LƯU</span><h2>Quản lý kho SFX</h2>      <button id="addLibrary" class="secondary wide">＋ Thêm thư mục SFX</button>
+      <div id="libraryStatus" class="small muted">Chưa có kho âm. Anh có thể thêm sau.</div>
+      <div class="library-shortcuts"><button id="manageLibrary" class="quiet">Kho đã lưu · 0</button><button id="refreshLibrary" class="secondary">↻ Cập nhật</button></div>
+      <p id="libraryRemembered" class="hint">Thêm một lần, dùng lại mỗi khi mở ứng dụng.</p>
+      <details class="path-details"><summary>Nhập đường dẫn thư mục</summary><input id="libraryPath" placeholder="D:\Kho SFX" aria-label="Đường dẫn kho SFX"><button id="scanPath" class="quiet wide">Lưu thư mục này</button><div id="roots" class="small muted"></div></details>
+<div id="libraryFolders" class="folder-overview"></div></div><div id="libraryBrowserMount"></div></div></details>
+      </section>
+      <section id="page-edit" class="workflow-page edit-page" hidden aria-labelledby="editPageTitle">
+        <div class="page-heading"><div><span class="eyebrow">BƯỚC 3 / 4</span><h1 id="editPageTitle">Nghe và chỉnh bản dựng</h1><p>Xem hình, chỉnh từng mốc và duyệt âm trước khi xuất.</p></div><div class="heading-actions"><button id="openAnalysis" class="secondary">✦ AI gợi ý mốc</button><button class="primary" data-go="export">Kiểm tra & xuất →</button></div></div>
+        <div id="editEmpty" class="page-empty card"><span class="empty-symbol">▷</span><h2>Chọn video trước khi dựng</h2><p>Video và các mốc âm thanh sẽ xuất hiện ở đây.</p><button class="primary" data-go="video">Chọn video</button></div>
+        <div id="editorContent" class="editor-layout" hidden>
+          <section class="workspace" aria-label="Video và đầu phát">
+            <div id="editPreviewMount"></div>
+            <div class="transport"><button id="playMix" class="primary" disabled>▶ Phát bản dựng</button><span id="playhead" class="timecode">00:00.000 <span>/ 00:00.000</span></span><div><button id="scenes" class="quiet" disabled>Quét cảnh</button><button id="addEvent" class="secondary" disabled>＋ Thêm mốc</button></div></div>
+            <div id="scanResult" class="scan-result" hidden></div>
+            <div class="mix-controls"><label class="mix-switch"><input id="addedSound" type="checkbox" checked><span>Âm thêm <b id="addedSoundLabel">BẬT</b></span></label><span id="mixStatus" role="status">Phát video để nghe các mốc Foley / SFX đã gắn.</span></div>
+          </section>
+          <aside class="inspector card" aria-label="Chỉnh âm thanh">
+            <div class="inspector-tabs" role="tablist" aria-label="Công cụ chỉnh âm">
+              <button id="markerTab" role="tab" aria-selected="true" aria-controls="markerPanel" tabindex="0">Mốc âm thanh</button>
+              <button id="soundTab" role="tab" aria-selected="false" aria-controls="soundPanel" tabindex="-1">Đổi SFX</button>
+            </div>
+            <section id="markerPanel" role="tabpanel" aria-labelledby="markerTab"><div class="inspector-heading"><span class="card-kicker">NGHE · CHỈNH · DUYỆT</span><h2>Chi tiết mốc âm</h2><p>Chọn mốc trên timeline để chỉnh thông số.</p></div><div id="events" class="events"></div></section>
+            <section id="soundPanel" role="tabpanel" aria-labelledby="soundTab" hidden><div id="editBrowserMount"></div></section>
+          </aside>
+          <section class="timeline-card card" aria-labelledby="timelineTitle">
+            <div class="timeline-header"><div><span class="card-kicker">TIMELINE</span><h2 id="timelineTitle">Các mốc âm thanh <span id="eventCount">0</span></h2></div><div class="timeline-actions"><span class="timeline-legend"><i></i>Foley <i></i>SFX</span><button id="autoMatch" class="quiet" disabled>Gợi ý cho mốc trống</button></div></div>
+            <label class="timeline-seek-label" for="timelineSeek">Vị trí đầu phát<input id="timelineSeek" type="range" min="0" max="1" value="0" step="0.01" disabled aria-valuetext="Chưa có video"></label>
+            <div class="timeline-ruler" id="ruler"></div>
+            <div class="timeline-lanes"><div class="lane"><span>FOLEY</span><div id="foleyLane" class="lane-body"></div></div><div class="lane"><span>SFX</span><div id="sfxLane" class="lane-body"></div></div></div>
+            <div class="timeline-footnote"><span>Bấm mốc để chỉnh · Kéo thanh đầu phát để xem hình</span><span>Âm tự gắn cần được nghe duyệt</span></div>
+          </section>
+        </div>
+      </section>
+      <section id="page-export" class="workflow-page" hidden aria-labelledby="exportPageTitle">
+        <div class="page-heading"><div><span class="eyebrow">BƯỚC 4 / 4</span><h1 id="exportPageTitle">Sẵn sàng đưa vào Premiere</h1><p>Kiểm tra các mốc, chọn âm gốc và xuất track riêng.</p></div><button class="quiet" data-go="edit">← Về màn hình dựng</button></div>
+        <div class="export-layout"><div class="card export-review"><span class="card-kicker">BẢN DỰNG HIỆN TẠI</span><h2 id="exportVideoName">Chưa chọn video</h2><div id="exportSummary" class="export-summary"></div><div id="exportReadiness" class="readiness" role="status">Chọn video để bắt đầu.</div><label class="check export-original"><input id="keepOriginal" type="checkbox" checked> Giữ âm gốc trong track riêng</label><button id="export" class="primary export-main" disabled>Chọn thư mục & xuất âm thanh</button><button id="reviewEvents" class="text-button" data-go="edit">Xem lại các mốc cần duyệt →</button></div><div class="card export-deliverables"><span class="card-kicker">GÓI ÂM THANH</span><h2>Các track được xuất</h2><ul class="deliverable-list"><li><b>A1</b><div><strong>Âm gốc</strong><span>Âm thanh từ video nguồn</span></div></li><li><b>A2</b><div><strong>Foley</strong><span>Âm tự nhiên theo hành động</span></div></li><li><b>A3</b><div><strong>SFX</strong><span>Hiệu ứng âm thanh bổ sung</span></div></li></ul><p class="supporting">WAV stereo · 24-bit · 48 kHz<br>Đặt các track cùng điểm bắt đầu với video.</p><details class="export-details"><summary>Các file kèm theo & cách nhập</summary><p>Có bản trộn nghe thử, danh sách mốc CSV và dự án để mở lại. Không chèn bản trộn cùng các track riêng vì sẽ nhân đôi âm.</p><p>XML là đầu ra thử nghiệm, chưa xác nhận nhập trong Premiere. Dùng WAV làm đầu ra chính.</p></details></div></div>
+              <div id="exportResult" class="export-result" hidden><div><strong>Đã xuất gói âm thanh</strong><p id="exportPath"></p></div><button id="openOutput" class="secondary">Mở thư mục</button><audio id="exportAudio" controls preload="none"></audio></div>
+
+      </section>
+      <div id="previewPanel" class="preview-panel card">      <div class="preview-heading"><div><span class="eyebrow">XEM TRƯỚC VIDEO</span><h1 id="videoTitle">Bắt đầu từ một video</h1></div><button id="proxy" class="quiet" disabled>Tạo bản xem nhẹ</button></div>
+      <div class="screen" id="screen">
+        <video id="video" controls preload="metadata" hidden></video>
+        <div id="emptyPreview" class="empty-preview"><div class="sound-bars"><i></i><i></i><i></i><i></i><i></i></div><h2>Cho hình ảnh một lớp âm thanh</h2><p>Mở video, để AI tự tìm và gắn SFX từ kho trên máy.<br>Nghe lại rồi xuất track riêng sang Premiere.</p><span>LOCAL FILES · 48 kHz WAV · PREMIERE XML</span></div>
+        <div id="codecError" class="codec-error" hidden>Định dạng này chưa xem trực tiếp được. Bấm “Tạo bản xem nhẹ” để chuyển bản preview.</div>
+      </div>
+      <div id="filmstrip" class="filmstrip"></div>
+</div>
+          <section id="sfxBrowser" class="library-panel card">
+      <div class="library-heading"><span class="eyebrow">THƯ VIỆN ÂM THANH</span><h2 id="browserTitle">Nghe và tìm SFX</h2><p id="selectedHint">Chọn mốc rồi tìm hiệu ứng cho hành động.</p></div>
+      <div class="search-wrap"><span>⌕</span><input id="search" placeholder="Ví dụ: mèo, impact, water splash…" aria-label="Tìm SFX"></div>
+      <div class="search-note">Tìm theo tên, thư mục và thẻ Việt / Anh.<br></div>
+      <div id="libraryResults" class="library-results"><div class="library-empty"><span>♫</span><h3>Kho âm đang trống</h3><p>Thêm thư mục SFX trong trang Kho SFX.<br>File nguồn được giữ nguyên.</p></div></div>
+      <div class="audition"><div id="auditionName" class="small muted">Nghe thử trước khi chọn</div><audio id="audition" controls preload="none"></audio></div>
+    </section>
+
+    </main>
+  </div>
+  <footer><div id="status" role="status">Sẵn sàng</div><div class="progress-track"><div id="progressBar"></div></div><button id="cancel" class="text-button" hidden>Hủy tác vụ</button><span id="dirty">Chưa có dự án</span></footer>
+  <div id="toast" class="toast" role="alert" hidden></div>
+  <dialog id="analysisDialog" aria-labelledby="analysisTitle"><div class="settings-header"><div><span class="eyebrow">AI LOCAL</span><h2 id="analysisTitle">Xem video và gợi ý hành động</h2><p>Model chạy trên máy. Chưa gắn file âm khi chỉ dùng bước này.</p></div><button id="closeAnalysis" class="quiet" aria-label="Đóng trợ lý AI">×</button></div><div class="settings-body analysis-body"><label class="field">Bộ phân tích<select id="provider"><option value="ollama">AI local · Ollama</option></select></label><div id="aiStatus" class="small muted"></div><label class="field">Model local<input id="model" list="modelOptions" autocomplete="off" spellcheck="false"><datalist id="modelOptions"></datalist></label><div class="range-fields"><label class="field">Từ giây<input id="aiStart" type="number" value="0" min="0" step=".1"></label><label class="field">Đến giây<input id="aiEnd" type="number" value="0" min="0" step=".1"></label></div><label class="check"><input id="useCache" type="checkbox" checked>Dùng kết quả đã lưu</label><div id="analysisPlan" class="hint"></div><button id="analyzeAI" class="primary wide" disabled>AI local gợi ý mốc</button><p id="aiUsage" class="hint">Kết quả cần Editor nghe/xem lại.</p><button id="refreshAI" class="text-button">Kiểm tra AI local</button></div></dialog>
+  <dialog id="libraryDialog" aria-labelledby="libraryTitle">
+    <div class="settings-header"><div><span class="eyebrow">THƯ VIỆN CỦA ANH</span><h2 id="libraryTitle">Kho SFX đã ghi nhớ</h2><p>Mở app là có sẵn. Chỉ cập nhật khi anh thêm hoặc sửa file âm thanh.</p></div><button id="closeLibrary" class="quiet" aria-label="Đóng kho đã lưu">×</button></div>
+    <div class="settings-body"><div id="librarySummary" class="library-summary"></div><div id="savedRoots" class="saved-roots"></div><p class="settings-help">Ứng dụng lưu đường dẫn và chỉ mục, dùng trực tiếp file trên PC. Không tải lại hay sao chép cả kho mỗi lần mở. Giữ thư mục nguồn ở vị trí cũ để nghe và xuất SFX.</p><div id="libraryMessage" class="settings-message" role="status"></div></div>
+    <div class="settings-footer"><span>Cập nhật chỉ đọc lại file mới hoặc đã thay đổi.</span><button id="refreshAllLibraries" class="primary">↻ Cập nhật kho đã lưu</button></div>
+  </dialog>
+  <dialog id="settingsDialog" aria-labelledby="settingsTitle"><div class="settings-header"><div><span class="eyebrow">LOCAL AGENT · EPIDEMIC SOUND</span><h2 id="settingsTitle">AI trên máy, kho âm Epidemic</h2><p>Không gửi video hoặc âm thanh tới AI cloud.</p></div><button id="closeSettings" class="quiet" aria-label="Đóng cài đặt">×</button></div><div class="settings-body"><div id="encryptionStatus" class="encryption-status"></div><section class="provider-card"><div class="provider-title"><h3>Epidemic Sound <span>MCP CÁ NHÂN</span></h3><b id="epidemicKeyStatus">Chưa có key</b></div><p>Dùng key từ Epidemic Account → API keys. Video được đọc local; Epidemic nhận mô tả âm để tìm SFX.</p><label class="field">Epidemic API key<input id="epidemicKey" type="password" autocomplete="off" spellcheck="false" placeholder="Để trống để giữ key đã lưu"></label><div class="provider-buttons"><button id="testEpidemic" class="secondary">Kiểm tra kết nối MCP</button><button id="deleteEpidemic" class="text-button danger">Xóa key Epidemic</button></div></section><section class="provider-card local-provider"><div class="provider-title"><h3>AI local</h3><b id="localModelStatus">Đang kiểm tra…</b></div><label class="field">Model thị giác trên máy<input id="localModel" list="localModelOptions" autocomplete="off"><datalist id="localModelOptions"></datalist></label><button id="refreshLocal" class="quiet">Kiểm tra model đã cài</button><p class="hint">Ollama chạy tại localhost. Model cần hỗ trợ ảnh; bản mẫu đã chuẩn bị qwen3-vl:2b-instruct cho máy này.</p></section><div class="settings-options"><label class="field">Nguồn mặc định<select id="sourceDefault"><option value="epidemic">Epidemic Sound</option><option value="combined">Kho local + Epidemic</option><option value="local">Chỉ kho local</option></select></label><label class="field">Lượt tìm Epidemic / lần<input id="searchLimit" type="number" min="1" max="1000" value="10"></label><label class="field">File tải mới / lần<input id="downloadLimit" type="number" min="1" max="1000" value="5"></label></div><p class="settings-help">Key được mã hóa bằng Windows và không gửi tới model local. Kiểm tra kết nối không tải SFX. Quyền tải được kiểm tra khi lấy file; không dùng bản nghe thử thay file được phép xuất.</p><div id="settingsMessage" class="settings-message" role="status"></div></div><div class="settings-footer"><span>Lưu cài đặt không tự chạy agent hoặc tải âm.</span><button id="saveApiSettings" class="primary">Lưu Agent & Epidemic</button></div></dialog>
+  <script src="live-audio.js"></script><script src="app.js"></script>
+</body>
+</html>

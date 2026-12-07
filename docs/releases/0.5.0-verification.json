@@ -1,0 +1,44 @@
+{
+  "version": "0.5.0",
+  "date": "2026-12-07",
+  "repository": "sogvu/foley-local-studio",
+  "private": true,
+  "unitTests": {
+    "passed": 49,
+    "failed": 0
+  },
+  "portableUi": {
+    "passed": true,
+    "liveAudioSignal": true,
+    "viewports": 12,
+    "isolatedFixtures": true
+  },
+  "agentSmoke": {
+    "passed": true,
+    "segments": 3,
+    "matches": 3,
+    "liveApi": false,
+    "repeatNewCalls": 0
+  },
+  "mediaSmokePassed": true,
+  "catalogRestore": {
+    "passed": true,
+    "assets": 2974,
+    "folders": 2,
+    "ffmpegCalls": 0,
+    "readOnlyCopy": true
+  },
+  "protectedUserDataFilesUnchanged": true,
+  "userDataLocationChanged": false,
+  "modelBundled": false,
+  "privateDataEntriesInZip": 0,
+  "sourceFilesMatched": 26,
+  "zip": {
+    "bytes": 225636379,
+    "sha256": "e9689420a89d0767e37c06a5692b153266bfaaa33fdb2267aa4eb689c93fdd5d"
+  },
+  "liveModelCalled": false,
+  "liveEpidemicCalled": false,
+  "physicalListeningVerified": false,
+  "premiereImportVerified": false
+}

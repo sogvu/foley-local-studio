@@ -1,0 +1,47 @@
+'use strict';
+const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
+const MAX_API_REQUESTS=10000;
+const DEFAULTS=Object.freeze({provider:'ollama',models:{ollama:'qwen3-vl:2b-instruct',embedding:'nomic-embed-text'},maxRequests:5,useCache:true,sfxSource:'epidemic',maxSearches:10,maxDownloads:5,loudnessTarget:-23,audioFeaturesVersion:'v1',materialFadeProfiles:{wood:{attackMs:5,decayMs:40,curve:'equal-power'},metal:{attackMs:15,decayMs:80,curve:'equal-power'},stone:{attackMs:10,decayMs:60,curve:'equal-power'},glass:{attackMs:5,decayMs:30,curve:'equal-power'},cloth:{attackMs:20,decayMs:100,curve:'equal-power'},water:{attackMs:30,decayMs:150,curve:'equal-power'},flesh:{attackMs:10,decayMs:50,curve:'equal-power'},generic:{attackMs:10,decayMs:50,curve:'equal-power'}}});
+function modelName(value,provider='ollama'){if(provider!=='ollama')throw Error('Ứng dụng chỉ dùng AI local.');const model=String(value||'').trim();if(!/^[a-zA-Z0-9][a-zA-Z0-9._:\/-]{0,149}$/.test(model)||/cloud|:\/\/|\.\./i.test(model))throw Error('Chọn model local hợp lệ, không dùng model cloud.');return model;}
+async function atomicJson(file,value){await fs.mkdir(path.dirname(file),{recursive:true});const temp=file+'.'+crypto.randomUUID()+'.tmp';try{await fs.writeFile(temp,JSON.stringify(value,null,2),{mode:0o600});await fs.rename(temp,file);}finally{await fs.rm(temp,{force:true}).catch(()=>{});}}
+class Settings {
+ constructor(dataDir,protection){this.dataDir=dataDir;this.protection=protection;this.value=structuredClone(DEFAULTS);this.keys={};}
+ async init(){
+  let migrated=false;
+  try{const raw=JSON.parse(await fs.readFile(path.join(this.dataDir,'settings.json'),'utf8'));if(raw.version!==1)throw Error('Sai phiên bản cài đặt.');
+   if(raw.models?.ollama)this.value.models.ollama=modelName(raw.models.ollama==='qwen3-vl:2b'?'qwen3-vl:2b-instruct':raw.models.ollama);
+   if(raw.models?.embedding)this.value.models.embedding=String(raw.models.embedding).trim();
+   for(const name of ['maxRequests','maxSearches','maxDownloads'])if(Number.isInteger(raw[name])&&raw[name]>=1&&raw[name]<=(name==='maxRequests'?10000:1000))this.value[name]=raw[name];
+   if(['local','epidemic','combined'].includes(raw.sfxSource))this.value.sfxSource=raw.sfxSource;
+   if(raw.loudnessTarget!==undefined&&Number.isInteger(raw.loudnessTarget)&&raw.loudnessTarget>=-31&&raw.loudnessTarget<=-16)this.value.loudnessTarget=raw.loudnessTarget;
+   if(raw.audioFeaturesVersion!==undefined&&typeof raw.audioFeaturesVersion==='string')this.value.audioFeaturesVersion=raw.audioFeaturesVersion;
+   if(raw.materialFadeProfiles!==undefined&&typeof raw.materialFadeProfiles==='object')this.value.materialFadeProfiles={...this.value.materialFadeProfiles,...raw.materialFadeProfiles};
+   this.value.useCache=raw.useCache!==false;migrated=raw.provider!=='ollama'||!!raw.models?.gemini||raw.models?.ollama==='qwen3-vl:2b';
+  }catch(e){if(e.code!=='ENOENT')throw Error('Không đọc được settings.json; dữ liệu cũ được giữ.');}
+  try{const raw=JSON.parse(await fs.readFile(path.join(this.dataDir,'credentials.encrypted.json'),'utf8'));if(raw.version!==1||!raw.keys||typeof raw.keys!=='object')throw Error('Sai định dạng khóa.');
+   this.keys=raw.keys;if(this.keys.gemini){delete this.keys.gemini;await atomicJson(path.join(this.dataDir,'credentials.encrypted.json'),{version:1,keys:this.keys});}
+   for(const entry of Object.values(this.keys))if(typeof entry.encrypted!=='string'||entry.encrypted.length>20000||!/^[a-zA-Z0-9+/=]+$/.test(entry.encrypted))throw Error('Khóa mã hóa không hợp lệ.');
+  }catch(e){if(e.code!=='ENOENT')throw Error('Không đọc được kho khóa; không ghi đè khóa cũ.');}
+  if(migrated)await atomicJson(path.join(this.dataDir,'settings.json'),{version:1,...this.value});
+ }
+ async public(){return {...structuredClone(this.value),encryptionAvailable:await this.protection.available(),keys:{epidemic:{saved:!!this.keys.epidemic,mask:this.keys.epidemic?'••••••••'+String(this.keys.epidemic.tail||'').slice(-4):''}}};}
+ async save(input){
+  if(!input||typeof input!=='object')throw Error('Cài đặt không hợp lệ.');if(input.provider&&input.provider!=='ollama')throw Error('Đã bỏ API AI cloud; dùng Ollama local.');
+  if(input.keys&&Object.keys(input.keys).some(k=>k!=='epidemic'))throw Error('Chỉ nhập key Epidemic Sound.');
+  const next=structuredClone(this.value),keys=structuredClone(this.keys);
+  if(input.models?.ollama!==undefined)next.models.ollama=modelName(input.models.ollama);
+  if(input.models?.embedding!==undefined)next.models.embedding=String(input.models.embedding).trim();
+  for(const name of ['maxRequests','maxSearches','maxDownloads'])if(input[name]!==undefined){const max=name==='maxRequests'?10000:1000;if(!Number.isInteger(input[name])||input[name]<1||input[name]>max)throw Error('Giới hạn '+name+' phải từ 1 đến '+max);next[name]=input[name];}
+  if(input.sfxSource!==undefined){if(!['local','epidemic','combined'].includes(input.sfxSource))throw Error('Nguồn SFX không hợp lệ.');next.sfxSource=input.sfxSource;}
+  if(input.loudnessTarget!==undefined){if(!Number.isInteger(input.loudnessTarget)||input.loudnessTarget<-31||input.loudnessTarget>-16)throw Error('Mục tiêu loudness phải từ -31 đến -16 LUFS.');next.loudnessTarget=input.loudnessTarget;}
+  if(input.audioFeaturesVersion!==undefined){if(typeof input.audioFeaturesVersion!=='string')throw Error('Phiên bản audio features phải là chuỗi.');next.audioFeaturesVersion=input.audioFeaturesVersion;}
+  if(input.materialFadeProfiles!==undefined){if(typeof input.materialFadeProfiles!=='object')throw Error('Material fade profiles phải là object.');next.materialFadeProfiles={...next.materialFadeProfiles,...input.materialFadeProfiles};}
+  if(input.useCache!==undefined)next.useCache=input.useCache===true;
+  const raw=input.keys?.epidemic;if(raw!==undefined&&raw!==''){if(typeof raw!=='string'||raw.trim().length<16||raw.trim().length>512||/\s/.test(raw.trim()))throw Error('Key Epidemic không hợp lệ.');if(!await this.protection.available())throw Error('Mã hóa Windows chưa sẵn sàng.');const encrypted=await this.protection.encrypt(raw.trim());keys.epidemic={encrypted:Buffer.from(encrypted).toString('base64'),tail:raw.trim().slice(-4)};await atomicJson(path.join(this.dataDir,'credentials.encrypted.json'),{version:1,keys});this.keys=keys;}
+  delete this.keys.gemini;await atomicJson(path.join(this.dataDir,'settings.json'),{version:1,...next});this.value=next;return this.public();
+ }
+ async getKey(provider){if(provider!=='epidemic')throw Error('Chỉ dùng key Epidemic.');if(!this.keys.epidemic)throw Error('Chưa có key Epidemic.');if(!await this.protection.available())throw Error('Mã hóa Windows chưa sẵn sàng.');try{const key=await this.protection.decrypt(Buffer.from(this.keys.epidemic.encrypted,'base64'));return key;}catch{throw Error('Không giải mã được key trên tài khoản Windows hiện tại.');}}
+ async removeKey(provider){if(!['epidemic','gemini'].includes(provider))throw Error('Loại khóa không hợp lệ.');const keys=structuredClone(this.keys);delete keys[provider];await atomicJson(path.join(this.dataDir,'credentials.encrypted.json'),{version:1,keys});this.keys=keys;return this.public();}
+}
+function windowsProtection(safeStorage){return {available:async()=>typeof safeStorage.isAsyncEncryptionAvailable==='function'?safeStorage.isAsyncEncryptionAvailable():safeStorage.isEncryptionAvailable(),encrypt:async key=>typeof safeStorage.encryptStringAsync==='function'?safeStorage.encryptStringAsync(key):safeStorage.encryptString(key),decrypt:async bytes=>{if(typeof safeStorage.decryptStringAsync!=='function')return safeStorage.decryptString(bytes);const value=await safeStorage.decryptStringAsync(bytes);return typeof value==='string'?value:value.result;}};}
+module.exports={MAX_API_REQUESTS,DEFAULTS,Settings,modelName,atomicJson,windowsProtection};

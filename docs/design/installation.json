@@ -1,0 +1,1111 @@
+{
+  "repository": "https://github.com/VoltAgent/awesome-design-md",
+  "commit": "7bbe41f49bf73c902d5825b4374976c3be3f3f62",
+  "installedDate": "2026-12-07",
+  "contents": "Unmodified design-md/ and root README.md, LICENSE, CONTRIBUTING.md; no .git, automation or executable dependencies",
+  "designDocumentCount": 134,
+  "fileCount": 220,
+  "totalBytes": 4201421,
+  "files": [
+    {
+      "path": "CONTRIBUTING.md",
+      "bytes": 937,
+      "sha256": "d53381af8ee8728545327ee3120811d797a7cb602c4e2479a0e5b1da23d56e16"
+    },
+    {
+      "path": "design-md/1win/DESIGN.md",
+      "bytes": 24369,
+      "sha256": "33d539e3ab40e9a507f38f73bad4541ad18c2f4f35be9ae8941d522758e34b5d"
+    },
+    {
+      "path": "design-md/1win/README.md",
+      "bytes": 210,
+      "sha256": "fcfd02535cef45418f8d4ffe82cc165c609aec7d1eb2125b3c1991a49bfe72fa"
+    },
+    {
+      "path": "design-md/airbnb/DESIGN.md",
+      "bytes": 31062,
+      "sha256": "8f83ab6a99d512ddbbfdfd33fc6c5e8257336201ebbbfab447f8d38b840d895d"
+    },
+    {
+      "path": "design-md/airbnb/README.md",
+      "bytes": 214,
+      "sha256": "d4bae08066ad5c4d654c9d5d0e414630a084ba14873f9e87ce6de579a5b2d509"
+    },
+    {
+      "path": "design-md/airtable/DESIGN.md",
+      "bytes": 35820,
+      "sha256": "7b32869de7c2ab3829f9b9defa43032672b17065ea15d099fd71d9eaf71f6368"
+    },
+    {
+      "path": "design-md/airtable/README.md",
+      "bytes": 218,
+      "sha256": "bcbbe409e0e09d74c460cd67083ffb65b79be4f11362fd02eaa14067a92e1765"
+    },
+    {
+      "path": "design-md/algolia/DESIGN.md",
+      "bytes": 33081,
+      "sha256": "2dfd3f18118278fe8c7cd57050e5ed7ebef967b579718a5af788ca2c1c1c4c1b"
+    },
+    {
+      "path": "design-md/aljazeera/DESIGN.md",
+      "bytes": 28625,
+      "sha256": "e2f077c2dec150402f153640a75d4403182b3bfe3c754550d594def0052301fc"
+    },
+    {
+      "path": "design-md/aljazeera/README.md",
+      "bytes": 221,
+      "sha256": "bad0f67df6b739ea07ecc4d7595f437bd13d97d743bfae4db97ff9ddd7cf8a37"
+    },
+    {
+      "path": "design-md/anthropic/DESIGN.md",
+      "bytes": 31341,
+      "sha256": "3302ce9ac05c7ada69efdd3073a0f9a41cc414d0d49f73def51851a8d0edd938"
+    },
+    {
+      "path": "design-md/apple/DESIGN.md",
+      "bytes": 37658,
+      "sha256": "3557249da1dfed62898fef8847e4f8a970d7c44bde95930b7a23b64170fb7608"
+    },
+    {
+      "path": "design-md/apple/README.md",
+      "bytes": 212,
+      "sha256": "811182ccd7382b5d0cf962301a63729c4667a753c404ec2c737d0bf03171f429"
+    },
+    {
+      "path": "design-md/arc/DESIGN.md",
+      "bytes": 23355,
+      "sha256": "ef05638ead4c56f9274de2f0f29f83c7f4e41562fcefdb014d7431752ccadcfe"
+    },
+    {
+      "path": "design-md/basecamp/DESIGN.md",
+      "bytes": 43706,
+      "sha256": "ba65d30af6b9790804eb20f794abae4dffc952f9b1169992a28da132240a050e"
+    },
+    {
+      "path": "design-md/binance/DESIGN.md",
+      "bytes": 40552,
+      "sha256": "562884b026861862a69079e91eeafbccd5a0afa0fdf0f29a55ca2e698a32583f"
+    },
+    {
+      "path": "design-md/binance/README.md",
+      "bytes": 216,
+      "sha256": "1222b7a82e9f55719bf909e8e374f557e51a8220a442bf0649f47158e298e713"
+    },
+    {
+      "path": "design-md/bitbucket/DESIGN.md",
+      "bytes": 33938,
+      "sha256": "d8d7f5ec808f550c3c111fba9924214044fe76ef2916ca09290ac8f574d1ffd2"
+    },
+    {
+      "path": "design-md/bmw-m/DESIGN.md",
+      "bytes": 31200,
+      "sha256": "67961d8e1ea2acace102df2053b27946c6e396e8edab01e6fc6a95876272344c"
+    },
+    {
+      "path": "design-md/bmw-m/README.md",
+      "bytes": 212,
+      "sha256": "c91a5b6802e884b46f7611ef4f49de6284fe5947632d8c73141d58f5390f153b"
+    },
+    {
+      "path": "design-md/bmw/DESIGN.md",
+      "bytes": 28451,
+      "sha256": "177c8ba82a48e831253c507bec0171026aa01123e5c91cd74248d8ffd8dee85a"
+    },
+    {
+      "path": "design-md/bmw/README.md",
+      "bytes": 208,
+      "sha256": "c960da9acfe11e1df676df9ea6aedc4e16c0d3d272a183a94e65606a73b0a77b"
+    },
+    {
+      "path": "design-md/bugatti/DESIGN.md",
+      "bytes": 28989,
+      "sha256": "324ca5c176eead9d36fe793bcf28b43ae11a0b70acc278c9e65432f1964deaa3"
+    },
+    {
+      "path": "design-md/bugatti/README.md",
+      "bytes": 216,
+      "sha256": "7575ce09523533b226ba2d73cd1985cd5e5fc8a07b2a4f6aa6a6f10a24a81e09"
+    },
+    {
+      "path": "design-md/cal/DESIGN.md",
+      "bytes": 31718,
+      "sha256": "ac36710e4847cf378c868ac6b126cf5bf8f8f706011bfdbcfdb08867b8586096"
+    },
+    {
+      "path": "design-md/cal/README.md",
+      "bytes": 208,
+      "sha256": "44a96ab421c9382a67451fdfbbfede6fa095a6fd81e54882d352f1a95e2e4b83"
+    },
+    {
+      "path": "design-md/character/DESIGN.md",
+      "bytes": 25734,
+      "sha256": "0419a881f48671d217baea4526c141fb190725363bb5696338a73829b69c4a2e"
+    },
+    {
+      "path": "design-md/chase/DESIGN.md",
+      "bytes": 41214,
+      "sha256": "6ec237f8863a334a89454b7a9370fc5c275dea34c5881119e4c526492b12bfd6"
+    },
+    {
+      "path": "design-md/circleci/DESIGN.md",
+      "bytes": 34267,
+      "sha256": "ab8407dd0d830fc082bbafca83e3ab86a2afc7ae9dd51055c3364b0e409aedd5"
+    },
+    {
+      "path": "design-md/claude/DESIGN.md",
+      "bytes": 34175,
+      "sha256": "64bb619392894ea804b261db7732cb56d0225c9ac63a297807290a4adbb3b194"
+    },
+    {
+      "path": "design-md/claude/README.md",
+      "bytes": 214,
+      "sha256": "bd66ec37b967e6ebefc0b2c7f837931011210d5431294e7393cbc834d5925bf0"
+    },
+    {
+      "path": "design-md/clay/DESIGN.md",
+      "bytes": 26246,
+      "sha256": "bd98d2b1884cf88290c160e3263e24f4180adfdfa812570280dc2384ed2466ce"
+    },
+    {
+      "path": "design-md/clay/README.md",
+      "bytes": 210,
+      "sha256": "7cd527fed87552e0d44fdcae4dbe47029a787b8267ddf56dfe441d7dd8544158"
+    },
+    {
+      "path": "design-md/clickhouse/DESIGN.md",
+      "bytes": 26530,
+      "sha256": "4aafbc64048dbdae82db2ff15937c456bd63ff5223795efa13581a6414061a6a"
+    },
+    {
+      "path": "design-md/clickhouse/README.md",
+      "bytes": 222,
+      "sha256": "03e91d9d49f1fe8fb6b3b448f4f56311b09897f1c3abd3fe2d1754b8ac594370"
+    },
+    {
+      "path": "design-md/cohere/DESIGN.md",
+      "bytes": 20471,
+      "sha256": "cca2fc9a59a893424562569dfed4f22ddeac29911314e078379f6631f77da357"
+    },
+    {
+      "path": "design-md/cohere/README.md",
+      "bytes": 214,
+      "sha256": "af7b1e275922949ecdb5fc97bb45a24f5a579e1a34f580fe2b1f984ff880e638"
+    },
+    {
+      "path": "design-md/coinbase/DESIGN.md",
+      "bytes": 26423,
+      "sha256": "cafa76255876efe759e0bf1d4c339a11e056666f533f13b3fd0f1a84870ed25e"
+    },
+    {
+      "path": "design-md/coinbase/README.md",
+      "bytes": 218,
+      "sha256": "4b756fe6cedc0d8a31dbedc1dbc1c87d988d3bf9214d87c3965baf5f255596a7"
+    },
+    {
+      "path": "design-md/composio/DESIGN.md",
+      "bytes": 21112,
+      "sha256": "47e99b1f98c243fce4bff230287b15df9aa87f070587a7d3529ec60a697317ef"
+    },
+    {
+      "path": "design-md/composio/README.md",
+      "bytes": 218,
+      "sha256": "0ad7123a8014454e36c755c14997ee8279f99319bc7cbb3f498841efb9a9275a"
+    },
+    {
+      "path": "design-md/cursor/DESIGN.md",
+      "bytes": 22308,
+      "sha256": "1a91c81636c7f5d22fe1cbf74f41c1741009688948fe30d00352b4b1d491f686"
+    },
+    {
+      "path": "design-md/cursor/README.md",
+      "bytes": 214,
+      "sha256": "e7613f98865468d7f7ce9f0c469445001aaa6f048a072875361958d777cf00e8"
+    },
+    {
+      "path": "design-md/databricks/DESIGN.md",
+      "bytes": 33101,
+      "sha256": "26ae71d3175425401c83bd207c8c1bfdc871c5c5a3948c7aa25dcb76e616401e"
+    },
+    {
+      "path": "design-md/deepseek/DESIGN.md",
+      "bytes": 27698,
+      "sha256": "0bbc3d87ffb70114330553b64a7d5aa9d26a6b9d67a960a9bffe56c6aa5d7d8c"
+    },
+    {
+      "path": "design-md/dell-1996/DESIGN.md",
+      "bytes": 35224,
+      "sha256": "3eb7839aa3de340cad5cff643e929aa08d2f7683a7613b07c001725067a583ca"
+    },
+    {
+      "path": "design-md/dell-1996/README.md",
+      "bytes": 222,
+      "sha256": "ff028b213ac18c40b43b40e5bcf4ddffe987e3de5ac0c91fa8f446dccbb89f8d"
+    },
+    {
+      "path": "design-md/deloitte/DESIGN.md",
+      "bytes": 27416,
+      "sha256": "c953037c3b507eaa90b08bbda53ffa6ca5d5e6e3dcdb729ca822a7671b334be7"
+    },
+    {
+      "path": "design-md/dji/DESIGN.md",
+      "bytes": 43150,
+      "sha256": "09305f2fbccbffd250fdc7760b992142cf5b34fbf333904fe664620188ac9ed7"
+    },
+    {
+      "path": "design-md/dji/README.md",
+      "bytes": 208,
+      "sha256": "a327409a15275c7fdba93466cfa752c5bfc1e5f7630a993af340f746b2fad7e7"
+    },
+    {
+      "path": "design-md/docker/DESIGN.md",
+      "bytes": 38426,
+      "sha256": "6a579cdf0a2b4ce8f22f0bc2d077752c98273752a1c90a835eb57ad47c188eb9"
+    },
+    {
+      "path": "design-md/dribbble/DESIGN.md",
+      "bytes": 31754,
+      "sha256": "97090d99ec98b5d956eeb6d1568ca9ee2a1ba1459157ed87eaa950bbd996be53"
+    },
+    {
+      "path": "design-md/elevenlabs/DESIGN.md",
+      "bytes": 21447,
+      "sha256": "d483d3162df6b3891b473c890b51aadb6adee72577c76bded00561f73e0b7c15"
+    },
+    {
+      "path": "design-md/elevenlabs/README.md",
+      "bytes": 222,
+      "sha256": "2456f8e93475e1554be4455268c1d57e3f1473dbbcb5dc834a20c0a0a286f1e4"
+    },
+    {
+      "path": "design-md/expo/DESIGN.md",
+      "bytes": 22186,
+      "sha256": "f3660ec8bc207fee491f0fe6cc21573dadb75947f12aba928090d0758391ab6e"
+    },
+    {
+      "path": "design-md/expo/README.md",
+      "bytes": 210,
+      "sha256": "a448cbab6de0c90aff3fc31e3af6a08dff4c0d0fcf253aefd4a6d416f1f0399b"
+    },
+    {
+      "path": "design-md/ferrari/DESIGN.md",
+      "bytes": 24896,
+      "sha256": "05678e98b32ff14b2ba6b50c70a9c3c9ec11d4b1f63de165dfe5a7feed204403"
+    },
+    {
+      "path": "design-md/ferrari/README.md",
+      "bytes": 216,
+      "sha256": "d63c62cf8f113b8179fa2dd6753efe638a0ff1e57dd5e73f6e6ad38d7afd1a41"
+    },
+    {
+      "path": "design-md/figma/DESIGN.md",
+      "bytes": 32894,
+      "sha256": "fd94d345dd976e5c8cf5bb4ce2017cb21c5348f9e69e327403235df0788591fe"
+    },
+    {
+      "path": "design-md/figma/README.md",
+      "bytes": 212,
+      "sha256": "59c7e85da22e6bd01cb982978a45fac76910401c27b3d7c057bab1c1f1e1067f"
+    },
+    {
+      "path": "design-md/framer/DESIGN.md",
+      "bytes": 29663,
+      "sha256": "fa54398f20e9f79fd75c227ef9f1a8759223b63ed113eeb3c3fb2f80ccaae0e8"
+    },
+    {
+      "path": "design-md/framer/README.md",
+      "bytes": 214,
+      "sha256": "c480c4e5053e51ba6d4d8f060c1a09d64359b520c03cb6f7953ed8d5ae115c9d"
+    },
+    {
+      "path": "design-md/gamma/DESIGN.md",
+      "bytes": 29061,
+      "sha256": "c9009194e50b1a6cdf67cf13698d166ed989bb1529fe0be9f18ac96227ba1c40"
+    },
+    {
+      "path": "design-md/gemini/DESIGN.md",
+      "bytes": 24213,
+      "sha256": "7e8cc06f4b8788e7e2cdb52017d9b9bc252abd4af31177821ed48d487f67d3d9"
+    },
+    {
+      "path": "design-md/ghost/DESIGN.md",
+      "bytes": 29362,
+      "sha256": "f4d692b7d7211a9e392b504241b9bf541ac76a47c01a9f3802db8f90953f90c0"
+    },
+    {
+      "path": "design-md/gitbook/DESIGN.md",
+      "bytes": 31267,
+      "sha256": "51555b804ab1962026706011cd304f5132b3a20da493446aba407ff199fc998d"
+    },
+    {
+      "path": "design-md/github/DESIGN.md",
+      "bytes": 40755,
+      "sha256": "5dc37c7d9ee4fb3af7d12efa0e33c28bf10c856b695e1c8dbf40d0299b9dc196"
+    },
+    {
+      "path": "design-md/gitlab/DESIGN.md",
+      "bytes": 39297,
+      "sha256": "6922dddd52a14c780b75d83da19af3faee46f3fb0f948a15043103cb9a4c4e93"
+    },
+    {
+      "path": "design-md/hashicorp/DESIGN.md",
+      "bytes": 28598,
+      "sha256": "0d9c700ddb27beb9682ff149cde490ea78e9b012bd63b13e95371e61e8e2681e"
+    },
+    {
+      "path": "design-md/hashicorp/README.md",
+      "bytes": 220,
+      "sha256": "9727c6c0de1d87464d950539b79511fab36157b600a35d17a7d4f68f52bf7553"
+    },
+    {
+      "path": "design-md/hp/DESIGN.md",
+      "bytes": 37005,
+      "sha256": "9c47a0d3900942f452f31678df6ac76eb167d45690ca8483857a0391ac555315"
+    },
+    {
+      "path": "design-md/hp/README.md",
+      "bytes": 206,
+      "sha256": "96834ef1e4bcdf043b24c64b26b506a04f929952a5b10bf92f1c92f1ea052863"
+    },
+    {
+      "path": "design-md/huggingface/DESIGN.md",
+      "bytes": 45893,
+      "sha256": "2fa42c997f9df38de4e7e81cb7d9aa90252600ad9beeb2b8b5e6df9841f5b115"
+    },
+    {
+      "path": "design-md/ibm/DESIGN.md",
+      "bytes": 27031,
+      "sha256": "435881f55ac62cd0adbf9b1f27e78da42d7e6d5b8a4e742626c19a50ff558e3b"
+    },
+    {
+      "path": "design-md/ibm/README.md",
+      "bytes": 208,
+      "sha256": "0049d28eead986a2b90db9ed29858ae54a07977e2eb8c115ff87c78a01cc704e"
+    },
+    {
+      "path": "design-md/intercom/DESIGN.md",
+      "bytes": 23824,
+      "sha256": "f466784f0100063342cf3fee4b137351923c02fecb1efe97ef3884eac594fd9b"
+    },
+    {
+      "path": "design-md/intercom/README.md",
+      "bytes": 218,
+      "sha256": "27053418607e17882d519f71d4d734967122c56fbcbe4962cc7dc0a91e460174"
+    },
+    {
+      "path": "design-md/jenkins/DESIGN.md",
+      "bytes": 29166,
+      "sha256": "21b7697a6286b4378e1a179de8bda1674d27b621cc2b9bd5bdb03a8d2fa413e1"
+    },
+    {
+      "path": "design-md/jobright/DESIGN.md",
+      "bytes": 27386,
+      "sha256": "e5b5881d6ee72250ed13790b1043295884a848022ac411b78a79abe87ca40051"
+    },
+    {
+      "path": "design-md/jobright/README.md",
+      "bytes": 218,
+      "sha256": "93c99d56b585e20eb2a0f1b6f4ae1d654fb17c3c3601d94df535a2bafdfd4400"
+    },
+    {
+      "path": "design-md/kraken/DESIGN.md",
+      "bytes": 4475,
+      "sha256": "935b1c8cad0bebe2c357d0004cb58db7b25aad15e6e489cbeb65af8b4f65f1b4"
+    },
+    {
+      "path": "design-md/kraken/README.md",
+      "bytes": 214,
+      "sha256": "c801b53e962d377fc9a136e5c2803df36feb7a2faa02b586ac04c893eeba2fd9"
+    },
+    {
+      "path": "design-md/lamborghini/DESIGN.md",
+      "bytes": 21407,
+      "sha256": "48ade727a4ffb3d4edf279441426ffc300f47390dcd35ed09be46bc24400d4ad"
+    },
+    {
+      "path": "design-md/lamborghini/README.md",
+      "bytes": 224,
+      "sha256": "58d4c5bb1800fc4a9c5d09c7f32f53201e7db72331e5a3969a8a89719fa62084"
+    },
+    {
+      "path": "design-md/langchain/DESIGN.md",
+      "bytes": 34975,
+      "sha256": "8aabcada3b1cca5c325f2c4855640a1f38959854f35a0c0c6ddf5a1fb3e51b74"
+    },
+    {
+      "path": "design-md/linear.app/DESIGN.md",
+      "bytes": 24902,
+      "sha256": "28dab306d0f7e6be4b3fd95734319b05dfc138809afcbc220caf147e57a07592"
+    },
+    {
+      "path": "design-md/linear.app/README.md",
+      "bytes": 218,
+      "sha256": "9dcd560505297b24e9c9549d4b505e7e1000269f7bf41f10e6776e4a553ac1e1"
+    },
+    {
+      "path": "design-md/loom/DESIGN.md",
+      "bytes": 31434,
+      "sha256": "c4502eccfcddc5fc799ddb15626a954fc4afbbeaf3c910ffd46130743021f20f"
+    },
+    {
+      "path": "design-md/lovable/DESIGN.md",
+      "bytes": 17682,
+      "sha256": "7fb15e14da5086d133fd367ce75ec7353a157978c476a38d8bdf9e934297d366"
+    },
+    {
+      "path": "design-md/lovable/README.md",
+      "bytes": 216,
+      "sha256": "dbb50bc2271e2e518e10565e94521c997c6b868a574f8d95122e32c434a6e57a"
+    },
+    {
+      "path": "design-md/mastercard/DESIGN.md",
+      "bytes": 27360,
+      "sha256": "e748234747dafec0050793eb6776690b3b7571a8c36a8819324829c643aba36c"
+    },
+    {
+      "path": "design-md/mastercard/README.md",
+      "bytes": 222,
+      "sha256": "ed15d36e6cfb3a268a5dddd48df239f35e71a3c5cde619e43ce31d3f0adfe6ec"
+    },
+    {
+      "path": "design-md/mckinsey/DESIGN.md",
+      "bytes": 30366,
+      "sha256": "c3596557725b54341fc56bb4c67dd6eb9488bc39378d2627eb21e5966769aed2"
+    },
+    {
+      "path": "design-md/mercury/DESIGN.md",
+      "bytes": 25633,
+      "sha256": "6c75643d30f70102765b9e533dd155e104e543cf4663ed970199b4239757c6f4"
+    },
+    {
+      "path": "design-md/mercury/README.md",
+      "bytes": 216,
+      "sha256": "ff255af3461f41e6ef579d4e1a9190d08c27aa7234e5286066ca319a1c1d2245"
+    },
+    {
+      "path": "design-md/meta/DESIGN.md",
+      "bytes": 38669,
+      "sha256": "5a7f88cc3a97517f550e39b1b9685fff6d847695ddef3a14ab1e2c96a42d51f1"
+    },
+    {
+      "path": "design-md/meta/README.md",
+      "bytes": 210,
+      "sha256": "729c60c251526eef7c53b2c27f5663a1a13fb78117a2d9e7148e44ae2cb8ad51"
+    },
+    {
+      "path": "design-md/midjourney/DESIGN.md",
+      "bytes": 34360,
+      "sha256": "a98afa072e6d29311ef9c129c71523229f314690c491fcef58dcdad1f67b7973"
+    },
+    {
+      "path": "design-md/minimax/DESIGN.md",
+      "bytes": 38666,
+      "sha256": "510f797e730a8dc439820bcc2a6080f32e887c8d7ce4d6cc1bb09951aad9457e"
+    },
+    {
+      "path": "design-md/minimax/README.md",
+      "bytes": 216,
+      "sha256": "03c13166a5722f428df77004d9b6611a93725bf3df86a4d934157ff1dd4fa572"
+    },
+    {
+      "path": "design-md/mintlify/DESIGN.md",
+      "bytes": 44935,
+      "sha256": "87bc025751a4d0d83fb89ee70a140d35d891a4fb7474d5908b97a23d7c8c3e29"
+    },
+    {
+      "path": "design-md/mintlify/README.md",
+      "bytes": 218,
+      "sha256": "2a92c11844a74591c99295bbf1b8c8b7342c861701ae61561bcd409155114349"
+    },
+    {
+      "path": "design-md/miro/DESIGN.md",
+      "bytes": 37367,
+      "sha256": "7020259dd4344dbd2bf30c70e56996451325d4970bac6a02f5095105a46084ea"
+    },
+    {
+      "path": "design-md/miro/README.md",
+      "bytes": 210,
+      "sha256": "b1937bd318fb058291f765fd45d3dbde22b80c3a4ff4e63381e3256238167206"
+    },
+    {
+      "path": "design-md/mistral.ai/DESIGN.md",
+      "bytes": 36281,
+      "sha256": "ce3f0bba49b1f067c0dc9309f85f581de446f66015fc388a4fe38909211ba19c"
+    },
+    {
+      "path": "design-md/mistral.ai/README.md",
+      "bytes": 222,
+      "sha256": "cd22553bc1fc9e4df7ef28e029edf3a3331db410d7eea60d169a2e51ee499943"
+    },
+    {
+      "path": "design-md/mixpanel/DESIGN.md",
+      "bytes": 27256,
+      "sha256": "c3c53fa4a94a559ded0ac603e68c5859679cc81ad7b57cf65aeb7b9ce81fd2f7"
+    },
+    {
+      "path": "design-md/monday/DESIGN.md",
+      "bytes": 31500,
+      "sha256": "01a3528778b6d3f36562409962151348e6095104128bf7c4dfbbdf6faae09677"
+    },
+    {
+      "path": "design-md/mongodb/DESIGN.md",
+      "bytes": 32844,
+      "sha256": "431a51e8dd0be9e49b88181a8cd04942bf86d598d1fe3b241e6be1220084bd53"
+    },
+    {
+      "path": "design-md/mongodb/README.md",
+      "bytes": 216,
+      "sha256": "8c6c5400e368d821683f482a0cfd3721a57afdb3b5a7291d6e5ba458a022e36a"
+    },
+    {
+      "path": "design-md/mydealz/DESIGN.md",
+      "bytes": 26348,
+      "sha256": "dad6819f7d7812153c516f19e6abd7a894009173a25c08e81ed2192dd806079d"
+    },
+    {
+      "path": "design-md/mydealz/README.md",
+      "bytes": 216,
+      "sha256": "f1f8eb8961abf158ec778a52d16bd00533dfebe972b3654dd65630163f309fe0"
+    },
+    {
+      "path": "design-md/nerdwallet/DESIGN.md",
+      "bytes": 36962,
+      "sha256": "b9edc88be752b09a7fa278619c3f4ea3c10b176720886b7c98835953dc0e001b"
+    },
+    {
+      "path": "design-md/nerdwallet/README.md",
+      "bytes": 222,
+      "sha256": "24053d24708f25d4c61582f5fb4e637bae6f1fc6640ff43209f50da624fe420e"
+    },
+    {
+      "path": "design-md/netlify/DESIGN.md",
+      "bytes": 33931,
+      "sha256": "a35e61f75516650ea48b4da4ca08312d5dab3d2f6620d24ed1b8dcece098db32"
+    },
+    {
+      "path": "design-md/nike/DESIGN.md",
+      "bytes": 37272,
+      "sha256": "5e96f340e776ca46d5051df172e8864a7d21480f2f88f6da54f78ec326b2e499"
+    },
+    {
+      "path": "design-md/nike/README.md",
+      "bytes": 210,
+      "sha256": "9bccc80d5eb9724dc01c25e9993157cc35e7201b4d55c2c22248e6ff5413ddcb"
+    },
+    {
+      "path": "design-md/nintendo-2001/DESIGN.md",
+      "bytes": 39626,
+      "sha256": "498fde164afb8ccc8211f3b3546c5b4a48566a1493c7babfe561da3e7e396bd3"
+    },
+    {
+      "path": "design-md/nintendo-2001/README.md",
+      "bytes": 234,
+      "sha256": "160dcb1ee49ef6262e1cec5e7d2e907f08bdf968b552d4a072cd4927aafeb829"
+    },
+    {
+      "path": "design-md/notion/DESIGN.md",
+      "bytes": 35997,
+      "sha256": "c59fb3bf730d13017aa67135c90ace733e914b4af11b69ad4382c05911396f23"
+    },
+    {
+      "path": "design-md/notion/README.md",
+      "bytes": 214,
+      "sha256": "5af00d63962376a40aeeb7c85938542c942f2abe6d5aecb754dbb65d765ad0b4"
+    },
+    {
+      "path": "design-md/nuxt/DESIGN.md",
+      "bytes": 44953,
+      "sha256": "c544e72ee5a1c4b0ea6cc7567be0ae6d4c1a0248813cd54ed2001cc590ee06a7"
+    },
+    {
+      "path": "design-md/nvidia/DESIGN.md",
+      "bytes": 36231,
+      "sha256": "019a8832676046d51c5700e576f3eaaff8f1c540f47c9acf19e2e28143bd843d"
+    },
+    {
+      "path": "design-md/nvidia/README.md",
+      "bytes": 214,
+      "sha256": "c43a0bfb2c3457116a93acdecbdd0d532bd2d35055c1975fadb59beca951a9ec"
+    },
+    {
+      "path": "design-md/ollama/DESIGN.md",
+      "bytes": 33286,
+      "sha256": "a6f825214e49adbba75fa5be4d130a3c3662142958e7e3990037ece629ce5040"
+    },
+    {
+      "path": "design-md/ollama/README.md",
+      "bytes": 214,
+      "sha256": "30b13e3276dc000cf437b81f47f2bf8f2f2e5d97a2270a38fbd562c048bb0ee3"
+    },
+    {
+      "path": "design-md/openai/DESIGN.md",
+      "bytes": 29543,
+      "sha256": "229c2ac20b527e7e0cfff435f65203bb9d5aa872d37a35a150f72e33ff902e1e"
+    },
+    {
+      "path": "design-md/opencode.ai/DESIGN.md",
+      "bytes": 33168,
+      "sha256": "faaec3b3467aa495987d426ca5492cc06d56b27a4a5c79304732e9e018f57eec"
+    },
+    {
+      "path": "design-md/opencode.ai/README.md",
+      "bytes": 224,
+      "sha256": "6251589e3168def85be6a030f14a5cd6956915f7dbc20ea1aef82861303b5f61"
+    },
+    {
+      "path": "design-md/oracle/DESIGN.md",
+      "bytes": 43303,
+      "sha256": "c608db1cbc44c5d6a6409be82340c28fed83863fd3f0a1d4f57327a964ac8938"
+    },
+    {
+      "path": "design-md/oracle/README.md",
+      "bytes": 214,
+      "sha256": "3e7c4fdd932cb641abe5014db2ca75800ac7b0e9ae397b11994eeee8b3febdaf"
+    },
+    {
+      "path": "design-md/oura/DESIGN.md",
+      "bytes": 32414,
+      "sha256": "55f1499221464ec3d99f3fc772d54d56b72db3a3ffa632279871382f21054b12"
+    },
+    {
+      "path": "design-md/oura/README.md",
+      "bytes": 210,
+      "sha256": "f6450c2be4d828ca025d02eb79db0244ce981941e64b56d0a7e22f1f4769f67a"
+    },
+    {
+      "path": "design-md/palantir/DESIGN.md",
+      "bytes": 44627,
+      "sha256": "b8bc7401527ad01d3b0505c45b1ee212b4ae33fcc06c1057b3fd44f79d4d5b99"
+    },
+    {
+      "path": "design-md/paypal/DESIGN.md",
+      "bytes": 27149,
+      "sha256": "39a29b18d8c71e1b006254a43abdf1c34a191d5336ee958b3d1640c1c217f140"
+    },
+    {
+      "path": "design-md/perplexity/DESIGN.md",
+      "bytes": 39837,
+      "sha256": "f4682e17ef4b07d29aa941a4e9923391ca88ba53114112a8045149e8c63c2dcb"
+    },
+    {
+      "path": "design-md/pinterest/DESIGN.md",
+      "bytes": 36989,
+      "sha256": "fe00554e380e6d004ed94e742c2ad79d7c9bf6c3920295eff6ce6c4cb8e6e132"
+    },
+    {
+      "path": "design-md/pinterest/README.md",
+      "bytes": 220,
+      "sha256": "e97a2230016b2c7c2855b393376146338d2d9b694e454df893a72fbcd72521e9"
+    },
+    {
+      "path": "design-md/planetscale/DESIGN.md",
+      "bytes": 31761,
+      "sha256": "0852ecdc53a7adb41f46fd3ce40956b9af517be8b4e66fab4c5268a2a80c8d1a"
+    },
+    {
+      "path": "design-md/playstation/DESIGN.md",
+      "bytes": 40427,
+      "sha256": "f6217bf5ec7ee2fc0c1194bc167ef46e0b4af3587653cc6fd50da4d360e562aa"
+    },
+    {
+      "path": "design-md/playstation/README.md",
+      "bytes": 224,
+      "sha256": "ad77036e03c77038b64db1c93c64af4a0d0c4334d0c1a16c5a13babedc2a9117"
+    },
+    {
+      "path": "design-md/posthog/DESIGN.md",
+      "bytes": 41188,
+      "sha256": "bdca3f2977c0fe7120f17b0539dec6ce4e83617c823d9a0f7439acca1f0d312d"
+    },
+    {
+      "path": "design-md/posthog/README.md",
+      "bytes": 216,
+      "sha256": "e07dcb93373f3db4752971572c2d68466d10b0a16050b3f631076a78cbcf3c67"
+    },
+    {
+      "path": "design-md/prisma/DESIGN.md",
+      "bytes": 39408,
+      "sha256": "f52cb9259bfe1ed4a7a735aa2fc6e3abf18b2fdafc60f08feee38ae802887e40"
+    },
+    {
+      "path": "design-md/ramp/DESIGN.md",
+      "bytes": 24529,
+      "sha256": "4ff3f84a893eb10c172aa78ac01bccafbcc53bd3beb4a8b50fe0a4a5c19cca03"
+    },
+    {
+      "path": "design-md/raycast/DESIGN.md",
+      "bytes": 41944,
+      "sha256": "0ff76671bdfa1a18f0cf9d1b1159d96f5eaa772fa8ac837511f2a6296fc85bc3"
+    },
+    {
+      "path": "design-md/raycast/README.md",
+      "bytes": 216,
+      "sha256": "04c15255957bc28e84806ec8f7072fc43e0e167dc5725fbed3d4e5690a69b5e1"
+    },
+    {
+      "path": "design-md/renault/DESIGN.md",
+      "bytes": 30665,
+      "sha256": "d1dfb43d9ee268a113c3047f25c9a844fabdea17aa6dad2d9c9d7125b68445cb"
+    },
+    {
+      "path": "design-md/renault/README.md",
+      "bytes": 216,
+      "sha256": "d2388f42676b34369bca332b8c33eb50f5701250d90dbe934a82c0b93aad77e9"
+    },
+    {
+      "path": "design-md/replicate/DESIGN.md",
+      "bytes": 32111,
+      "sha256": "1c543fcf279a197cc42cb8baaa48fed33129a7a0b1470f59f8ee2de59540acc1"
+    },
+    {
+      "path": "design-md/replicate/README.md",
+      "bytes": 220,
+      "sha256": "2de64fd00d01d62fd234da2fd9fc1349faa5ee5efc1374fc120f256dc4ffce0c"
+    },
+    {
+      "path": "design-md/replit/DESIGN.md",
+      "bytes": 31570,
+      "sha256": "ce323b56ae97d14697c8f8c46c8f68697297d4fad24020d2a2c3e1439835445f"
+    },
+    {
+      "path": "design-md/resend/DESIGN.md",
+      "bytes": 32046,
+      "sha256": "7e3db0fba54006e97ef2cb828eac6df22df0a804a45992c102584ef366b83d1a"
+    },
+    {
+      "path": "design-md/resend/README.md",
+      "bytes": 214,
+      "sha256": "d796b0a98f672a60c2f203f85c46d364f9d7d8e0151e827451d1ca8918bab0f2"
+    },
+    {
+      "path": "design-md/retool/DESIGN.md",
+      "bytes": 36602,
+      "sha256": "23daa9bd080d5ad7273542bb8450d2f817481cb018b606af4ab82a58a7762caf"
+    },
+    {
+      "path": "design-md/revolut/DESIGN.md",
+      "bytes": 32670,
+      "sha256": "83612891b690e4f50ebfd291ad608d085c97c5d18bc379abc84c12676b4b50d0"
+    },
+    {
+      "path": "design-md/revolut/README.md",
+      "bytes": 216,
+      "sha256": "ac10d2b2aad5dc545030de5ab037726c461042f9f0fb000b416a92dc83fe6a00"
+    },
+    {
+      "path": "design-md/runwayml/DESIGN.md",
+      "bytes": 14597,
+      "sha256": "a3129955facd3b77b7acac6fe9a8ded6cda6c4b58b6229c5fc7cb23527651370"
+    },
+    {
+      "path": "design-md/runwayml/README.md",
+      "bytes": 218,
+      "sha256": "06b054988842ac1bdb9ba316e234deb59f03a11e0c51e678d4533420b6e164af"
+    },
+    {
+      "path": "design-md/sanity/DESIGN.md",
+      "bytes": 21588,
+      "sha256": "56d6de7be296286a8d3ff4e2325e713fcba4439fd60f432a689c6d7387744040"
+    },
+    {
+      "path": "design-md/sanity/README.md",
+      "bytes": 214,
+      "sha256": "6434163250b1269df973eb0742c502877117a3cb12408f1993ae79c118ec4ce1"
+    },
+    {
+      "path": "design-md/sap/DESIGN.md",
+      "bytes": 34254,
+      "sha256": "c53bee0a4c18633fa323ab6486c5e1fcb125666538b5377831b34beff1d2c3fd"
+    },
+    {
+      "path": "design-md/sap/README.md",
+      "bytes": 208,
+      "sha256": "137250cf3139571c9d56d5d517679c1a7276cf4dc4f45d44bc48a31717df65b7"
+    },
+    {
+      "path": "design-md/sentry/DESIGN.md",
+      "bytes": 35995,
+      "sha256": "236737d73ea8319402b67aacc2eaad0eccce863c5f14a852193fd923ee4392cc"
+    },
+    {
+      "path": "design-md/sentry/README.md",
+      "bytes": 214,
+      "sha256": "473ec3e013285e79fe1d1c084c42fb64e0f5987f96686f5f9dd3784adc235e4d"
+    },
+    {
+      "path": "design-md/shopify/DESIGN.md",
+      "bytes": 27583,
+      "sha256": "6ffd39973d44ec9ce6496b7c057b635f86a35b918be3c25d4b54738623c5c7a4"
+    },
+    {
+      "path": "design-md/shopify/README.md",
+      "bytes": 216,
+      "sha256": "2bc1d138146cd8c6a621de307a196c8aff67790c365c728da3f70f7fa38832ba"
+    },
+    {
+      "path": "design-md/sketch/DESIGN.md",
+      "bytes": 31493,
+      "sha256": "b7561123c67fbf648748f54c47accad7e06c4c84175ab9493f6d54ef3c4f2dd7"
+    },
+    {
+      "path": "design-md/slack/DESIGN.md",
+      "bytes": 25011,
+      "sha256": "ba4b0ec9b2816043ce840b76d3cdd61967bbc6561101cc901bf67def3d4b9e2f"
+    },
+    {
+      "path": "design-md/snowflake/DESIGN.md",
+      "bytes": 40129,
+      "sha256": "d9e432761f042a922a6697da760e148aabd42c4f796f13ff46f4c5e8ac13016e"
+    },
+    {
+      "path": "design-md/spacex/DESIGN.md",
+      "bytes": 20042,
+      "sha256": "130cad7b7c858137e4bbcf3d0649cb06bbddfd954a9ad647eda67ab547a732fa"
+    },
+    {
+      "path": "design-md/spacex/README.md",
+      "bytes": 214,
+      "sha256": "6156416fa066e8542a0cb5fdfcf6eec69dff3a8477d06d3936f7cc2fdc7d127e"
+    },
+    {
+      "path": "design-md/spotify/DESIGN.md",
+      "bytes": 13201,
+      "sha256": "70b9f126c31b49002a043a0b92b39289e3c4ef79a28c6f64cb5eace3b4af200b"
+    },
+    {
+      "path": "design-md/spotify/README.md",
+      "bytes": 216,
+      "sha256": "a7fa4fc9467bc13ade361df56de9b9778d8816361c31c1272592260ac53106da"
+    },
+    {
+      "path": "design-md/squareup/DESIGN.md",
+      "bytes": 37721,
+      "sha256": "92196228d80959e6d8ed9a0081db59f06020243da442c59a94912edd7445e177"
+    },
+    {
+      "path": "design-md/starbucks/DESIGN.md",
+      "bytes": 37909,
+      "sha256": "945ec3083aec2c710c70d5c8b3db68b0ceb6dc4e5e80887a70de25e697b45280"
+    },
+    {
+      "path": "design-md/starbucks/README.md",
+      "bytes": 220,
+      "sha256": "360b6e0cbab32b238d09519fe8f1926ff5416d9b89f99a69c04aa279fbf36436"
+    },
+    {
+      "path": "design-md/storybook/DESIGN.md",
+      "bytes": 38122,
+      "sha256": "bb69f6b735cece542d907875c369a5ac177121ecde8d044e90405a159efe358e"
+    },
+    {
+      "path": "design-md/stripe/DESIGN.md",
+      "bytes": 25093,
+      "sha256": "bfa168997e37c23571aeaeb8ace2deb4ff19c5d84c6b28897d0d976292556039"
+    },
+    {
+      "path": "design-md/stripe/README.md",
+      "bytes": 214,
+      "sha256": "fdd16e67189ca92234312fe97f655d92e1903c1785596ee8bb042ff6c42be818"
+    },
+    {
+      "path": "design-md/suno/DESIGN.md",
+      "bytes": 31354,
+      "sha256": "c7dbabe93da8c4c53acb7ccae215c53f33acbc7a226d02b20d2f628afd4e4323"
+    },
+    {
+      "path": "design-md/supabase/DESIGN.md",
+      "bytes": 21777,
+      "sha256": "839169dbecd652e1b747e75349fd2dbd8883af7f9118e8c0ba5b183b9e157a48"
+    },
+    {
+      "path": "design-md/supabase/README.md",
+      "bytes": 218,
+      "sha256": "25ba44119a99b2e85087687c5a48b8e0c994c4764fd2e515036cf5627ee74d76"
+    },
+    {
+      "path": "design-md/superhuman/DESIGN.md",
+      "bytes": 22325,
+      "sha256": "89f4ce01718f7b4f674b1cb6f57352a74455479889b67647be2ff2c473fa1805"
+    },
+    {
+      "path": "design-md/superhuman/README.md",
+      "bytes": 222,
+      "sha256": "27fcff4bb74ac7461f148bfb1704345fb66ca72bedf1d6d8270fffaef399624a"
+    },
+    {
+      "path": "design-md/svelte/DESIGN.md",
+      "bytes": 27355,
+      "sha256": "5b6ee410299004645747e367c227a37c2b1864961ccf1a1557141e1f5f387daa"
+    },
+    {
+      "path": "design-md/tailwindcss/DESIGN.md",
+      "bytes": 38476,
+      "sha256": "31754e29f2ee85d8be7444a793e02a371591ae612a5c6a68f35ad339721859b4"
+    },
+    {
+      "path": "design-md/tesla/DESIGN.md",
+      "bytes": 22498,
+      "sha256": "5f70acb060ddaa778a1e70eb6e787684e272dc6a84072e1a6bdedb949e32e4b0"
+    },
+    {
+      "path": "design-md/tesla/README.md",
+      "bytes": 212,
+      "sha256": "7314c44080ead3ef0b1dc9c024b6f0ad2678281c7aabeb1c2878094e69b055e5"
+    },
+    {
+      "path": "design-md/theverge/DESIGN.md",
+      "bytes": 28707,
+      "sha256": "57c657b4e05d32887c17e14af36ef3b0a36323d239e382a8f5749bc5f1df2330"
+    },
+    {
+      "path": "design-md/theverge/README.md",
+      "bytes": 218,
+      "sha256": "e042ff9500ed02acc2543fdc5fe5de1575274445dd500210cc096d552edff176"
+    },
+    {
+      "path": "design-md/threads/DESIGN.md",
+      "bytes": 21296,
+      "sha256": "54c54d33595f621d57c35b42e2b7103c297364a642f67e32a720018728d9afc3"
+    },
+    {
+      "path": "design-md/todoist/DESIGN.md",
+      "bytes": 27564,
+      "sha256": "31342546a8727bb83145a72f0121476a9e16d3bc2d27e123a296e44c959b9940"
+    },
+    {
+      "path": "design-md/together.ai/DESIGN.md",
+      "bytes": 38976,
+      "sha256": "773b1a5105717540afbe318a626de5bbb6225424ceac4fcc0888936f633d5005"
+    },
+    {
+      "path": "design-md/together.ai/README.md",
+      "bytes": 224,
+      "sha256": "5dff3a704ca99be478ee465f7475ced1071339ffd6e93bf73adaace6d10a7d04"
+    },
+    {
+      "path": "design-md/uber/DESIGN.md",
+      "bytes": 35396,
+      "sha256": "251ea40ead2d37007cbf0f53d08d3aeb46c56d6e786a8ef1f801765eb665ee6a"
+    },
+    {
+      "path": "design-md/uber/README.md",
+      "bytes": 210,
+      "sha256": "f1774c5c10f987401ffaa2343f927ef96106bcf7cb33f3be947f57ff9b29c447"
+    },
+    {
+      "path": "design-md/v0/DESIGN.md",
+      "bytes": 32164,
+      "sha256": "b0b2b272809550cc5a2d8ebcca64b182e78460cba27f3391e52f08c4d0f145a1"
+    },
+    {
+      "path": "design-md/vercel/DESIGN.md",
+      "bytes": 42141,
+      "sha256": "90490a5f921964e18175cdad895b355ee55b0346806182e4ef44e31ac9eb9f14"
+    },
+    {
+      "path": "design-md/vercel/README.md",
+      "bytes": 214,
+      "sha256": "2866f0c9cda2854556549d81dc92a624853bfdb127fe2169a59fbb22f6f598d8"
+    },
+    {
+      "path": "design-md/vite/DESIGN.md",
+      "bytes": 31735,
+      "sha256": "30aefe5a1edb04e693b33c0a90157d3a92cf7680ec27f1280d8be739cd1fcd58"
+    },
+    {
+      "path": "design-md/vodafone/DESIGN.md",
+      "bytes": 28644,
+      "sha256": "0f5a1811b2fdbeae8920f88365b719460995d4264151417a643055ecb5ef7b41"
+    },
+    {
+      "path": "design-md/vodafone/README.md",
+      "bytes": 218,
+      "sha256": "aa23230fa653293ce7f99809f29932855e068198cd27b2160684bc4a1096bad5"
+    },
+    {
+      "path": "design-md/voltagent/DESIGN.md",
+      "bytes": 26436,
+      "sha256": "59f2785632f26fbd0ab1cbaf3f84adb99e94b0c94c66d355b072fdaa1499d99e"
+    },
+    {
+      "path": "design-md/voltagent/README.md",
+      "bytes": 220,
+      "sha256": "63c82ecee236b3e1d475624cf2846e2e8f67ae558a2617acaf1c15db8f64e3e6"
+    },
+    {
+      "path": "design-md/warp/DESIGN.md",
+      "bytes": 24964,
+      "sha256": "44aee091e778aa3bba5c3cf6feaf1ae75d4cf38b5ee1791536f513a92c93dbf9"
+    },
+    {
+      "path": "design-md/warp/README.md",
+      "bytes": 210,
+      "sha256": "b99c35f3ff7640501e60814f18339ff10b594e181868f24840847953b9e34e64"
+    },
+    {
+      "path": "design-md/webflow/DESIGN.md",
+      "bytes": 28767,
+      "sha256": "5999263b6a568bb776cc4c7916ba6fd585c4d994070e95c606b1bc77888910f7"
+    },
+    {
+      "path": "design-md/webflow/README.md",
+      "bytes": 216,
+      "sha256": "7222e10b4cb8be81d9d9494c80347a696e66a296c8a773256821d45e01a656c8"
+    },
+    {
+      "path": "design-md/wired/DESIGN.md",
+      "bytes": 24158,
+      "sha256": "31515abe6c3763b2019e0b6630c4a28e79f54e9f6191c60c1101c5805ad67014"
+    },
+    {
+      "path": "design-md/wired/README.md",
+      "bytes": 212,
+      "sha256": "8782089e539fad68a21f033db5802ae60a81c31a8f84e3d23722bef62c2c50c8"
+    },
+    {
+      "path": "design-md/wise/DESIGN.md",
+      "bytes": 25130,
+      "sha256": "dfa523b684c37c3b554cd3942d4f0635abb910991c243aef79ec71cb58151a9f"
+    },
+    {
+      "path": "design-md/wise/README.md",
+      "bytes": 210,
+      "sha256": "b0ad1a4ef779eaead41c7f769b7780dd822cb3fccfc590322047974784a36fc6"
+    },
+    {
+      "path": "design-md/x.ai/DESIGN.md",
+      "bytes": 22246,
+      "sha256": "7c37009677828bb86685d634d1d7e3a554846c8765b3a3cfef57a483bd6d1438"
+    },
+    {
+      "path": "design-md/x.ai/README.md",
+      "bytes": 209,
+      "sha256": "ca1574b5650ba37cee66d231e679ff7fd23ee86463c237ce5eaf23edbf922b69"
+    },
+    {
+      "path": "design-md/ysl/DESIGN.md",
+      "bytes": 18554,
+      "sha256": "df8bf297d6ac04cff9f59f9a616b8d0f95a6755c92e475ad09887bbbe02b00aa"
+    },
+    {
+      "path": "design-md/zapier/DESIGN.md",
+      "bytes": 23532,
+      "sha256": "8970cac5635585f8ad339ed0ebe7690221081aade7af56231fe148b4baa8fda2"
+    },
+    {
+      "path": "design-md/zapier/README.md",
+      "bytes": 214,
+      "sha256": "ee01d368cd73f515adbe646c095708308b8aa49a65d6ed7412a386246d055d29"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1087,
+      "sha256": "0862a727415509d17206d78bfbfe2f6b142f2c2833283b457a6f0db972ee6ed3"
+    },
+    {
+      "path": "README.md",
+      "bytes": 24841,
+      "sha256": "8e3a369aef0639c5ea65ceaae4a7dbc655dc3037718163b67808c865d6993627"
+    }
+  ]
+}

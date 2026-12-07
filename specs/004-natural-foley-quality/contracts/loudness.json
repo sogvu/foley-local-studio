@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LoudnessMeasurement",
+  "type": "object",
+  "required": ["integratedLUFS", "truePeakDBTP", "LRA", "duration"],
+  "properties": {
+    "integratedLUFS": { "type": "number" },
+    "truePeakDBTP": { "type": "number" },
+    "LRA": { "type": "number", "minimum": 0 },
+    "duration": { "type": "number", "minimum": 0 },
+    "momentaryLUFS": { "type": "number" },
+    "shortTermLUFS": { "type": "number" },
+    "measuredAt": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,33 @@
+Foley Local Studio prototype 0.5.0
+
+Electron runtime: MIT and bundled third-party licenses.
+Project: https://github.com/electron/electron
+The portable package retains Electron LICENSE and LICENSES.chromium.html.
+
+FFmpeg / FFprobe Windows release essentials build: Gyan Doshi.
+Binary provider: https://www.gyan.dev/ffmpeg/builds/
+Official FFmpeg download page links this provider: https://ffmpeg.org/download.html
+Source: https://ffmpeg.org/download.html#get-sources
+Build details: https://www.gyan.dev/ffmpeg/builds/#about-these-builds
+The bundled build has its own GPL license and enabled library notices.
+See resources/app/vendor/FFMPEG-LICENSE and versions.json in the portable app.
+This is a personal local prototype, not a public software release.
+Before redistributing binaries, review and fulfill the corresponding license
+and source-distribution obligations for the exact FFmpeg build and libraries.
+
+Demo audio/video are generated locally with FFmpeg testsrc2, sine and noise.
+No animal footage, external SFX collection, model weights, or Epidemic assets
+are bundled. Rights to user-selected audio/video are not granted by this app.
+
+Optional model integration uses an existing user-managed Ollama installation.
+Ollama and model weights are not bundled or downloaded by the app.
+
+Epidemic Sound integration uses the personal MCP service for metadata search and
+authorized SFX acquisition. Video frames and SFX files are not sent to a cloud AI.
+API keys are not bundled. Electron safeStorage provides OS-backed encrypted
+local storage; downloaded Epidemic assets remain in user data, not this package.
+
+3S Media logo is included at the user's request for their local application.
+Source website: https://www.3s-media.net/
+Exact public asset and sampled colors: resources/app/src/ui/assets/brand-source.json
+The logo remains the property of its respective owner.
