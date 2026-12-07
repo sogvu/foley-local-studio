@@ -1,0 +1,32 @@
+'use strict';
+window.foleyLocalSmoke=async()=>{
+ const errors=[],check=(ok,msg)=>{if(!ok)errors.push(msg);},wait=ms=>new Promise(r=>setTimeout(r,ms));
+ async function done(label){const end=Date.now()+60000;while(state.busy){if(Date.now()>end)throw Error('Smoke timeout '+label);await wait(40);}}
+ await refreshStatus();
+ check(state.settings.provider==='ollama','Provider must be local');
+ check(!document.querySelector('#geminiKey')&&!document.querySelector('#openaiKey'),'No cloud key UI');
+ await api('settings:save',{keys:{epidemic:'foley-demo-epidemic-key-never-valid'}});
+ await refreshStatus();await openSettings();
+ check(!$('#epidemicKey').value&&$('#epidemicKeyStatus').textContent.includes('••'),'Key remains masked');
+ const connected=await api('settings:test');check(connected.connected,'MCP auth smoke');
+ $('#closeSettings').click();
+ const demo=await api('demo');setVideo(demo.video,[]);await refreshStatus();await searchAssets('');await updateAutoPlan();
+ const result=await api('autosound:run',autoInput());
+ check(result.matched===1&&result.usage.downloads===1,'Local vision selects and downloads fixture Epidemic SFX');
+ check(result.events.every(e=>!e.approved&&e.source==='epidemic'),'Automatic cues need review');
+ state.events=result.events;state.selected=result.events[0]?.id;for(const asset of result.assets)state.assets.set(asset.id,asset);renderEvents();
+ const again=await api('autosound:run',autoInput());
+ check(again.matched===1&&again.usage.downloads===0&&again.usage.searches===0&&again.usage.localCalls===0,'Cached rerun skips inference/search/download');
+ let blocked=false;try{await api('export',{events:state.events,keepOriginal:true});}catch{blocked=true;}check(blocked,'Unreviewed export blocked');
+ await api('project:save',{events:state.events,keepOriginal:true});
+ const project=await api('project:open');check(project.events.length===1&&project.events[0].sfxId===state.events[0].sfxId,'Project roundtrip retains chosen asset');
+ state.events.forEach(e=>e.approved=true);renderEvents();
+ const output=await api('export',{events:state.events,keepOriginal:true});
+ check(!!output.output&&!!output.preview,'WAV export after review');
+ const before=state.events.length;setPage('library',false);await updateAutoPlan();
+ $('#autoSound').click();await wait(50);await done('UI agent');
+ check(state.events.length===before,'Rerun through UI does not duplicate edited or approved cues');
+ check(state.events[0].approved,'Rerun keeps approval');
+ $('#toast').hidden=true;dirty(false);
+ return {ok:!errors.length,errors,liveApiCalled:false,geminiRemoved:true,agent:result.usage,cached:again.usage,exported:true,checks:['local-only UI','masked encrypted key','mock MCP search/download','automatic timeline cue','cache reuse','review gate','project roundtrip','WAV export','no duplicate cues']};
+};

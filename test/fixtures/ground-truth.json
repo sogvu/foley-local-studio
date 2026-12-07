@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "description": "Ground-truth annotations for Spec 004 validation - 20 test videos",
+  "videos": [
+    {
+      "id": "footstep-wood-01",
+      "name": "Bước chân trên gỗ 01",
+      "duration": 6.0,
+      "events": [
+        {"time": 1.2, "type": "footstep", "material": "wood", "surface": "floor", "confidence": 1.0},
+        {"time": 2.8, "type": "footstep", "material": "wood", "surface": "floor", "confidence": 1.0},
+        {"time": 4.5, "type": "footstep", "material": "wood", "surface": "floor", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "footstep-concrete-01",
+      "name": "Bước chân trên bê tông 01",
+      "duration": 5.0,
+      "events": [
+        {"time": 0.8, "type": "footstep", "material": "concrete", "surface": "ground", "confidence": 1.0},
+        {"time": 2.1, "type": "footstep", "material": "concrete", "surface": "ground", "confidence": 1.0},
+        {"time": 3.7, "type": "footstep", "material": "concrete", "surface": "ground", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "footstep-metal-01",
+      "name": "Bước chân trên kim loại 01",
+      "duration": 4.0,
+      "events": [
+        {"time": 1.0, "type": "footstep", "material": "metal", "surface": "grating", "confidence": 1.0},
+        {"time": 2.5, "type": "footstep", "material": "metal", "surface": "grating", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "impact-wood-01",
+      "name": "Đập gỗ 01",
+      "duration": 3.0,
+      "events": [
+        {"time": 1.5, "type": "impact", "material": "wood", "surface": "table", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "impact-metal-01",
+      "name": "Đập kim loại 01",
+      "duration": 3.0,
+      "events": [
+        {"time": 1.2, "type": "impact", "material": "metal", "surface": "pipe", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "impact-glass-01",
+      "name": "Đập kính 01",
+      "duration": 2.5,
+      "events": [
+        {"time": 1.0, "type": "impact", "material": "glass", "surface": "window", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "splash-water-01",
+      "name": "Nước văng 01",
+      "duration": 4.0,
+      "events": [
+        {"time": 1.8, "type": "splash", "material": "water", "surface": "pool", "confidence": 1.0},
+        {"time": 3.2, "type": "splash", "material": "water", "surface": "pool", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "door-wood-01",
+      "name": "Cửa gỗ mở/đóng 01",
+      "duration": 5.0,
+      "events": [
+        {"time": 1.0, "type": "door", "material": "wood", "action": "open", "confidence": 1.0},
+        {"time": 3.5, "type": "door", "material": "wood", "action": "close", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "door-metal-01",
+      "name": "Cửa kim loại mở/đóng 01",
+      "duration": 4.0,
+      "events": [
+        {"time": 0.8, "type": "door", "material": "metal", "action": "open", "confidence": 1.0},
+        {"time": 2.5, "type": "door", "material": "metal", "action": "slam", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "vehicle-car-01",
+      "name": "Xe hơi đi qua 01",
+      "duration": 6.0,
+      "events": [
+        {"time": 1.5, "type": "vehicle", "material": "tire", "surface": "asphalt", "action": "pass", "confidence": 1.0},
+        {"time": 4.2, "type": "vehicle", "material": "engine", "action": "rev", "confidence": 0.8}
+      ]
+    },
+    {
+      "id": "paper-rustle-01",
+      "name": "Rút giấy 01",
+      "duration": 3.0,
+      "events": [
+        {"time": 1.2, "type": "rustle", "material": "paper", "surface": "hand", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "cloth-movement-01",
+      "name": "Vải xô xát 01",
+      "duration": 4.0,
+      "events": [
+        {"time": 1.5, "type": "rustle", "material": "cloth", "surface": "body", "confidence": 1.0},
+        {"time": 3.0, "type": "rustle", "material": "cloth", "surface": "body", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "static-scenery-01",
+      "name": "Cảnh đẹp yên tĩnh 01",
+      "duration": 10.0,
+      "events": []
+    },
+    {
+      "id": "static-room-01",
+      "name": "Phòng yên tĩnh 01",
+      "duration": 8.0,
+      "events": []
+    },
+    {
+      "id": "hand-gesture-01",
+      "name": "Chỉ tay không tiếp xúc 01",
+      "duration": 4.0,
+      "events": []
+    },
+    {
+      "id": "footstep-gravel-01",
+      "name": "Bước chân trên sỏi 01",
+      "duration": 5.0,
+      "events": [
+        {"time": 1.1, "type": "footstep", "material": "gravel", "surface": "path", "confidence": 1.0},
+        {"time": 2.8, "type": "footstep", "material": "gravel", "surface": "path", "confidence": 1.0},
+        {"time": 4.2, "type": "footstep", "material": "gravel", "surface": "path", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "impact-stone-01",
+      "name": "Đập đá 01",
+      "duration": 3.0,
+      "events": [
+        {"time": 1.3, "type": "impact", "material": "stone", "surface": "rock", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "flesh-impact-01",
+      "name": "Va chạm cơ thể 01",
+      "duration": 3.0,
+      "events": [
+        {"time": 1.5, "type": "impact", "material": "flesh", "surface": "body", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "footstep-carpet-01",
+      "name": "Bước chân trên thảm 01",
+      "duration": 4.0,
+      "events": [
+        {"time": 1.0, "type": "footstep", "material": "carpet", "surface": "floor", "confidence": 1.0},
+        {"time": 2.5, "type": "footstep", "material": "carpet", "surface": "floor", "confidence": 1.0}
+      ]
+    },
+    {
+      "id": "footstep-wet-wood-01",
+      "name": "Bước chân trên gỗ ướt 01",
+      "duration": 4.0,
+      "events": [
+        {"time": 1.2, "type": "footstep", "material": "wood", "surface": "wet", "condition": "wet", "confidence": 1.0},
+        {"time": 2.8, "type": "footstep", "material": "wood", "surface": "wet", "condition": "wet", "confidence": 1.0}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "EmbeddingSearchContracts",
+  "type": "object",
+  "definitions": {
+    "EmbeddingVector": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 768,
+      "maxItems": 768
+    },
+    "ScoredAsset": {
+      "type": "object",
+      "required": ["assetId", "score", "metadataScore", "audioScore"],
+      "properties": {
+        "assetId": { "type": "string" },
+        "score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "metadataScore": { "type": "number", "minimum": 0, "maximum": 1 },
+        "audioScore": { "type": "number", "minimum": 0, "maximum": 1 },
+        "matchedTerms": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/definitions/EmbeddingVector" },
+    { "$ref": "#/definitions/ScoredAsset" }
+  ]
+}

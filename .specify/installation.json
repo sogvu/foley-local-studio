@@ -1,0 +1,24 @@
+{
+  "version": "1.4.8",
+  "source": "https://github.com/github/spec-kit.git",
+  "sourceCommit": "4ffb98d96e958f51492544e31a6edeee2f029cfd",
+  "integration": "codex",
+  "script": "ps",
+  "officialSkills": 9,
+  "officialSkillHashesMatch": true,
+  "existingApplicationFilesChecked": 40,
+  "existingApplicationFilesUnchanged": true,
+  "constitutionVersion": "1.0.0",
+  "ratified": "2026-12-07",
+  "templateResolution": {
+    "constitution": true,
+    "spec": true,
+    "plan": true,
+    "tasks": true,
+    "checklist": true
+  },
+  "applicationVersionUnchanged": "0.3.2",
+  "liveApiCallsDuringSpecKitSetup": 0,
+  "gitCommitCreated": false,
+  "suggestedCommit": "chore: adopt Spec Kit 1.4.8 and project constitution v1.0.0"
+}

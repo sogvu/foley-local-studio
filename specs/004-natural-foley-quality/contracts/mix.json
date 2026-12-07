@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "MixContracts",
+  "type": "object",
+  "definitions": {
+    "MixSettings": {
+      "type": "object",
+      "required": ["targetLUFS", "truePeakLimit", "perEventGainStaging", "materialAwareFades"],
+      "properties": {
+        "targetLUFS": { "type": "number", "default": -23 },
+        "truePeakLimit": { "type": "number", "default": -1 },
+        "perEventGainStaging": { "type": "boolean", "default": true },
+        "materialAwareFades": { "type": "boolean", "default": true },
+        "stereoWidth": { "type": "number", "minimum": 0, "maximum": 1, "default": 1 },
+        "distanceModel": { "type": "string", "enum": ["none", "inverse", "exponential"], "default": "none" }
+      }
+    },
+    "MaterialFadeProfile": {
+      "type": "object",
+      "required": ["material", "attackMs", "decayMs", "curve"],
+      "properties": {
+        "material": { "type": "string", "enum": ["wood", "metal", "stone", "glass", "cloth", "water", "flesh", "generic"] },
+        "attackMs": { "type": "number", "minimum": 0 },
+        "decayMs": { "type": "number", "minimum": 0 },
+        "curve": { "type": "string", "enum": ["equal-power", "linear", "exponential", "logarithmic"], "default": "equal-power" }
+      }
+    },
+    "ABPreviewResult": {
+      "type": "object",
+      "required": ["originalPath", "mixedPath", "loudnessMatched"],
+      "properties": {
+        "originalPath": { "type": "string" },
+        "mixedPath": { "type": "string" },
+        "loudnessMatched": { "type": "boolean" },
+        "originalLUFS": { "type": "number" },
+        "mixedLUFS": { "type": "number" }
+      }
+    }
+  },
+  "oneOf": [
+    { "$ref": "#/definitions/MixSettings" },
+    { "$ref": "#/definitions/MaterialFadeProfile" },
+    { "$ref": "#/definitions/ABPreviewResult" }
+  ]
+}
