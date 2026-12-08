@@ -1,5 +1,6 @@
 'use strict';
-const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
+const fs=require('node:fs/promises'),path=require('node:path');
+const {cacheKey}=require('./utils.cjs');
 const vision=require('./ai.cjs'),{searchLibrary,validateEvents}=require('./core.cjs'),{atomicJson}=require('./settings.cjs'),{EpidemicClient}=require('./epidemic.cjs');
 const {natural,compatible}=require('./sfx-policy.cjs');
 const {semanticSearch,naturalFilter,embedAssets}=require('./embedding-search.cjs');
@@ -62,11 +63,12 @@ async function buildJobsAsync(events,library,options={}){
 
 function publicJobs(jobs){return jobs.map(j=>({eventId:j.event.id,query:j.event.query,action:j.event.reason,candidates:j.candidates.map(a=>({assetId:a.id,name:a.name,tags:a.tags||'',duration:a.duration}))}));}
 function cacheFile(video, options, event, library) {
-  const signature = JSON.stringify([VERSION, vision.PROMPT_VERSION, video.key, options.model, options.sfxSource || 'combined',
+  const libSig = library.map(a => [a.id, a.path, a.name, a.relative, a.duration, a.size, a.mtimeMs, a.tags, a.source, a.epidemicId])
+    .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  const hash = cacheKey(VERSION, vision.PROMPT_VERSION, video.key, options.model, options.sfxSource || 'combined',
     [event.id, event.time, event.query, event.reason, event.layer, event.kind, event.visibleCause, event.confidence],
-    library.map(a => [a.id, a.path, a.name, a.relative, a.duration, a.size, a.mtimeMs, a.tags, a.source, a.epidemicId])
-      .sort((a, b) => String(a[0]).localeCompare(String(b[0])))]);
-  return path.join(video.cache, 'agent-selection', crypto.createHash('sha256').update(signature).digest('hex') + '.json');
+    libSig);
+  return path.join(video.cache, 'agent-selection', hash + '.json');
 }
 function restoreChoice(raw, event, video, library, source) {
   const asset = library.find(a => a.id === raw?.sfxId);

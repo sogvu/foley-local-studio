@@ -2,35 +2,28 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { runFFmpeg, cosineSimilarity, atomicJson, ensureCacheDir: sharedEnsureCacheDir, loadCache, saveCache } = require('./utils.cjs');
 
 const AUDIO_FEATURES_VERSION = 'v1';
-const CACHE_DIR_NAME = 'audio-features';
 
 function cacheKey(assetPath, assetSize, assetMtime, version = AUDIO_FEATURES_VERSION) {
-  const hash = crypto.createHash('sha256').update(JSON.stringify([version, assetPath, assetSize, assetMtime])).digest('hex');
-  return hash;
+  return crypto.createHash('sha256').update(JSON.stringify([version, assetPath, assetSize, assetMtime])).digest('hex');
 }
 
 function cacheDir(dataDir) {
-  return path.join(dataDir, 'cache', CACHE_DIR_NAME);
+  return path.join(dataDir, 'cache', 'audio-features');
 }
 
 async function ensureCacheDir(dataDir) {
-  const dir = cacheDir(dataDir);
-  await fs.mkdir(dir, { recursive: true });
-  return dir;
+  return sharedEnsureCacheDir(dataDir, 'audio-features');
 }
 
 async function loadCachedFeatures(dataDir, assetPath, assetSize, assetMtime) {
   const dir = await ensureCacheDir(dataDir);
   const key = cacheKey(assetPath, assetSize, assetMtime);
   const file = path.join(dir, `${key}.json`);
-  try {
-    const content = await fs.readFile(file, 'utf8');
-    const data = JSON.parse(content);
-    if (data.version === AUDIO_FEATURES_VERSION) return data.features;
-  } catch {}
+  const data = await loadCache(file);
+  if (data?.version === AUDIO_FEATURES_VERSION) return data.features;
   return null;
 }
 
@@ -38,28 +31,7 @@ async function saveCachedFeatures(dataDir, assetPath, assetSize, assetMtime, fea
   const dir = await ensureCacheDir(dataDir);
   const key = cacheKey(assetPath, assetSize, assetMtime);
   const file = path.join(dir, `${key}.json`);
-  const temp = `${file}.${crypto.randomUUID()}.tmp`;
-  try {
-    await fs.writeFile(temp, JSON.stringify({ version: AUDIO_FEATURES_VERSION, features }, null, 2));
-    await fs.rename(temp, file);
-  } finally {
-    await fs.rm(temp, { force: true }).catch(() => {});
-  }
-}
-
-function runFFmpeg(ffmpeg, args, timeout = 30000) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(ffmpeg, args, { windowsHide: true, shell: false });
-    let stdout = '', stderr = '';
-    child.stdout.on('data', data => { stdout += data; });
-    child.stderr.on('data', data => { stderr += data; });
-    child.on('error', error => reject(new Error(`Không khởi chạy được ${path.basename(ffmpeg)}: ${error.message}`)));
-    child.on('close', code => {
-      if (code !== 0) reject(new Error(`${path.basename(ffmpeg)} thất bại (${code}): ${stderr.slice(-2000)}`));
-      else resolve({ stdout, stderr });
-    });
-    if (timeout) setTimeout(() => { child.kill(); reject(new Error('Tác vụ vượt thời gian chờ.')); }, timeout);
-  });
+  await saveCache(file, { version: AUDIO_FEATURES_VERSION, features });
 }
 
 async function extractAudioFeatures(ffmpeg, filePath, timeout = 30000) {
@@ -163,18 +135,6 @@ function computeMFCCApprox(features) {
     mfcc[i] = (centroid / 10000) * Math.sin(i * 0.5) + (flux / 100) * Math.cos(i * 0.3);
   }
   return mfcc;
-}
-
-function cosineSimilarity(a, b) {
-  if (!a || !b || a.length !== b.length) return 0;
-  let dot = 0, normA = 0, normB = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
-  }
-  if (normA === 0 || normB === 0) return 0;
-  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
 function mfccSimilarity(a, b) {

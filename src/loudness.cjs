@@ -2,22 +2,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
-
-function runFFmpeg(ffmpeg, args, timeout = 60000) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(ffmpeg, args, { windowsHide: true, shell: false });
-    let stdout = '', stderr = '';
-    child.stdout.on('data', data => { stdout += data; });
-    child.stderr.on('data', data => { stderr += data; });
-    child.on('error', error => reject(new Error(`Không khởi chạy được ${path.basename(ffmpeg)}: ${error.message}`)));
-    child.on('close', code => {
-      if (code !== 0) reject(new Error(`${path.basename(ffmpeg)} thất bại (${code}): ${stderr.slice(-2000)}`));
-      else resolve({ stdout, stderr });
-    });
-    if (timeout) setTimeout(() => { child.kill(); reject(new Error('Tác vụ vượt thời gian chờ.')); }, timeout);
-  });
-}
+const { runFFmpeg } = require('./utils.cjs');
 
 async function measureLoudness(ffmpeg, filePath, timeout = 30000) {
   const { stderr } = await runFFmpeg(ffmpeg, [
@@ -171,10 +156,10 @@ async function processMixLoudness(engine, inputPath, outputPath, options = {}) {
 }
 
 module.exports = {
-  runFFmpeg,
   measureLoudness,
   normalizeLoudness,
   computeEventGain,
   measureSegmentLoudness,
-  processMixLoudness
+  processMixLoudness,
+  runFFmpeg
 };

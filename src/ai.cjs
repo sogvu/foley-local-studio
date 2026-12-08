@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {modelName,atomicJson}=require('./settings.cjs'),{parseSuggestions}=require('./vision.cjs'),{localModels}=require('./local-runtime.cjs');
+const {stripCodeFences}=require('./utils.cjs');
 const PROMPT_VERSION='local-natural-v050-smart-analysis';
 // Keep model output and cached analysis on the same contact-only contract.
 const CONTACT_ACTION = /\b(?:footsteps?|footfalls?|steps?|impact(?:s|ing)?|hit(?:s|ting)?|thud(?:s|ding)?|tap(?:s|ping)?|splash(?:es|ing)?|splat(?:s|ting)?|rustl(?:e|es|ing)|crunch(?:es|ing)?|snap(?:s|ping)?|scrap(?:e|es|ing)|drag(?:s|ging)?|click(?:s|ing)?|clack(?:s|ing)?|slam(?:s|ming)?|knock(?:s|ing)?|squeak(?:s|ing)?|creak(?:s|ing)?|flap(?:s|ping)?|roll(?:s|ing)?|rattl(?:e|es|ing)|scratch(?:es|ing)?|slaps?|slapping|bangs?|banging|thumps?|thumping|clunks?|clunking|bumps?|bumping|pats?|patting|grinds?|grinding|crush(?:es|ing)?|pops?|popping|clangs?|clanging|dings?|dinging)\b/i;
@@ -11,16 +12,6 @@ const MOTION_SAMPLE_DENSE = 8;  // frames for high-motion segments
 const MOTION_SAMPLE_SPARSE = 4; // frames for static segments
 const MOTION_THRESHOLD = 0.15;  // magnitude threshold for motion spike detection
 
-function validContactEvent(event, duration) {
-  return !!event && typeof event === 'object'
-    && typeof event.time === 'number' && Number.isFinite(event.time) && event.time >= 0 && event.time < duration
-    && event.kind === 'contact' && event.visibleCause === true
-    && typeof event.confidence === 'number' && Number.isFinite(event.confidence) && event.confidence >= .8 && event.confidence <= 1
-    && typeof event.query === 'string' && event.query.trim().length > 0 && event.query.length <= 120
-    && CONTACT_ACTION.test(event.query) && !NON_CONTACT_SOUND.test(event.query)
-    && !/specific English|short visible evidence|description of a natural|return JSON|example query/i.test(event.query)
-    && !/^(?:no|not|without)\b|\b(?:no sound|no contact|silent(?:ly)?)\b/i.test(event.query);
-}
 function validContactEvent(event, duration) {
   return !!event && typeof event === 'object'
     && typeof event.time === 'number' && Number.isFinite(event.time) && event.time >= 0 && event.time < duration
@@ -164,7 +155,7 @@ const CHOICE_SCHEMA={type:'object',properties:{assetId:{type:'string'},confidenc
 
 function parseEvents(text, segment) {
   let raw;
-  try { raw = JSON.parse(String(text).replace(/^\s*\x60\x60\x60(?:json)?\s*/i, '').replace(/\s*\x60\x60\x60\s*$/, '')); }
+  try { raw = JSON.parse(stripCodeFences(text)); }
   catch { throw Error('AI local chưa trả JSON hợp lệ.'); }
   if (!raw || !Array.isArray(raw.events)) throw Error('AI local thiếu danh sách events.');
   return contactEvents(raw.events, segment);

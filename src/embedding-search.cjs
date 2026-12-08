@@ -2,47 +2,28 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { normalize, cosineSimilarity, atomicJson, ensureCacheDir, loadCache, saveCache } = require('./utils.cjs');
 
 const EMBEDDING_CACHE_DIR = 'embeddings';
 const EMBEDDING_MODEL = 'nomic-embed-text';
 const OLLAMA_EMBED_URL = 'http://127.0.0.1:11434/api/embeddings';
-
-function cacheDir(dataDir) {
-  return path.join(dataDir, 'cache', EMBEDDING_CACHE_DIR);
-}
-
-async function ensureCacheDir(dataDir) {
-  const dir = cacheDir(dataDir);
-  await fs.mkdir(dir, { recursive: true });
-  return dir;
-}
 
 function embeddingCacheKey(text, model = EMBEDDING_MODEL) {
   return crypto.createHash('sha256').update(`${model}:${text}`).digest('hex');
 }
 
 async function loadCachedEmbedding(dataDir, text, model) {
-  const dir = await ensureCacheDir(dataDir);
+  const dir = await ensureCacheDir(dataDir, EMBEDDING_CACHE_DIR);
   const key = embeddingCacheKey(text, model);
   const file = path.join(dir, `${key}.json`);
-  try {
-    const content = await fs.readFile(file, 'utf8');
-    return JSON.parse(content);
-  } catch {}
-  return null;
+  return await loadCache(file);
 }
 
 async function saveCachedEmbedding(dataDir, text, model, embedding) {
-  const dir = await ensureCacheDir(dataDir);
+  const dir = await ensureCacheDir(dataDir, EMBEDDING_CACHE_DIR);
   const key = embeddingCacheKey(text, model);
   const file = path.join(dir, `${key}.json`);
-  const temp = `${file}.${crypto.randomUUID()}.tmp`;
-  try {
-    await fs.writeFile(temp, JSON.stringify({ model, text, embedding, at: new Date().toISOString() }, null, 2));
-    await fs.rename(temp, file);
-  } finally {
-    await fs.rm(temp, { force: true }).catch(() => {});
-  }
+  await saveCache(file, { model, text, embedding, at: new Date().toISOString() });
 }
 
 async function embedQuery(text, fetcher = fetch, signal) {
@@ -103,18 +84,6 @@ async function embedAssets(engine, assets, fetcher = fetch, signal) {
   }
 
   return results;
-}
-
-function cosineSimilarity(a, b) {
-  if (!a || !b || a.length !== b.length) return 0;
-  let dot = 0, normA = 0, normB = 0;
-  for (let i = 0; i < a.length; i++) {
-    dot += a[i] * b[i];
-    normA += a[i] * a[i];
-    normB += b[i] * b[i];
-  }
-  if (normA === 0 || normB === 0) return 0;
-  return dot / (Math.sqrt(normA) * Math.sqrt(normB));
 }
 
 function hierarchyWeight(queryTerms, assetTerms) {
@@ -189,7 +158,7 @@ async function semanticSearch(query, assets, topK = 10, options = {}) {
   }
 
   // Score assets
-  const queryTerms = query.toLowerCase().split(/\s+/).filter(t => t.length > 1);
+  const queryTerms = normalize(query).split(/\s+/).filter(t => t.length > 1);
   const scored = [];
 
   for (const asset of filteredAssets) {
@@ -245,5 +214,5 @@ module.exports = {
   loadCachedEmbedding,
   saveCachedEmbedding,
   embeddingCacheKey,
-  cacheDir
+  cacheDir: (dataDir) => path.join(dataDir, 'cache', EMBEDDING_CACHE_DIR)
 };
