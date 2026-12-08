@@ -112,7 +112,7 @@ app.whenReady().then(async () => {
     return events.map(e => ({ id: e.id, candidates: String(e.query || '').trim() ? searchLibrary(engine.library, String(e.query), 3).map(uiAsset) : [] }));
   });
   handle('vision:status',()=>vision.localModels(apiFetch));
-  const aiOptions = options => {if(options?.provider&&options.provider!=='ollama')throw Error('Ứng dụng chỉ dùng AI local.');return {...options,provider:'ollama',model:options?.model||settings.value.models.ollama,sfxSource:options?.sfxSource||settings.value.sfxSource,maxSearches:options?.maxSearches??settings.value.maxSearches,maxDownloads:options?.maxDownloads??settings.value.maxDownloads,useCache:options?.useCache??settings.value.useCache};};
+  const aiOptions = options => {if(options?.provider&&options.provider!=='ollama')throw Error('Ứng dụng chỉ dùng AI local.');return {...options,provider:'ollama',model:options?.model||settings.value.models.ollama,sfxSource:options?.sfxSource||settings.value.sfxSource,maxSearches:options?.maxSearches??settings.value.maxSearches,maxDownloads:options?.maxDownloads??settings.value.maxDownloads,useCache:options?.useCache??settings.value.useCache,verifyMode:options?.verifyMode??settings.value.verifyMode};};
   handle('vision:plan', async options => {const input=aiOptions(options);return vision.publicPlan(await vision.plan(requireVideo(), input), input.maxRequests);});
   handle('autosound:plan', options => autoSound.plan(engine, requireVideo(), aiOptions(options)));
   handle('autosound:run', options => engine.job(async () => {

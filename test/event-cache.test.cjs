@@ -7,7 +7,7 @@ async function fixture(t){
  const engine={dataDir:dir,ffmpeg:'mock',progress(){},run:async(_bin,args)=>{const jpeg=Buffer.alloc(120);jpeg.writeUInt16BE(0xffd8);if(args.at(-1)!=='-')await fs.writeFile(args.at(-1),jpeg);return {};}};
  return {dir,video,options,engine};
 }
-const event=(extra={})=>({time:1,query:'wooden footstep',layer:'foley',reason:'A foot contacts the floor',confidence:.9,kind:'contact',visibleCause:true,verified:true,...extra});
+const event=(extra={})=>({time:1,query:'wooden footstep',layer:'foley',reason:'A foot contacts the floor',confidence:.9,kind:'contact',visibleCause:true,verified:true,verificationStatus:'confirmed',...extra});
 // Detection answers cite a frame; verification answers are yes/no.
 const ACTIVITY={yes:'foot or paw steps or lands on a surface',no:'being petted, touched, held or carried',unsure:'not one of the options'};
 function modelFixture(onCall,answer='yes',entry={}){return async(_url,init)=>{onCall();const body=JSON.parse(init.body);
@@ -34,7 +34,7 @@ test('same-policy empty results are reusable; disabling cache explicitly reproce
 });
 test('same-policy cache rechecks kind, types, bounds, confidence and actual contact vocabulary',async t=>{
  const f=await fixture(t),s=(await ai.plan(f.video,f.options)).segments[1];
- for(const extra of [{kind:undefined},{kind:'vocalization'},{time:'13'},{time:24},{time:7.9},{confidence:.5},{verified:false},{verified:undefined},{query:'man holding a dog',action:'holding'},{visibleCause:false},{query:'metal wood door kitchen'},{query:'wood impact ambience'}]){
+ for(const extra of [{kind:undefined},{kind:'vocalization'},{time:'13'},{time:24},{time:7.9},{confidence:.5},{verified:false},{verified:undefined},{verificationStatus:undefined},{verificationStatus:'maybe'},{query:'man holding a dog',action:'holding'},{visibleCause:false},{query:'metal wood door kitchen'},{query:'wood impact ambience'}]){
    const bad=event({time:13,...extra}),text=await writeCache(s,[event({time:14}),bad]);
    assert.equal((await ai.plan(f.video,f.options)).segments[1].cached,null,JSON.stringify(extra));
    assert.equal(await fs.readFile(s.file,'utf8'),text,'Read must not overwrite or delete cache');
@@ -74,14 +74,17 @@ test('event time comes from the cited frame, and generic holding/petting never b
   assert.equal(ai.parseEvents(JSON.stringify({events:[entry(extra)]}),segment,timestamps).length,0,JSON.stringify(extra));
  assert.equal(ai.parseEvents('{"events":[]}',segment,timestamps).length,0);
 });
-test('candidates the frame check does not confirm are reported as rejected and never cached as cues',async t=>{
- for(const answer of ['no','unsure']){
-  const f=await fixture(t);let calls=0;
-  const result=await ai.analyze(f.engine,f.video,f.options,new AbortController().signal,{fetcher:modelFixture(()=>calls++,answer)});
+test('gate mode drops candidates the frame check does not confirm; cached checks are reused',async t=>{
+ for(const [answer,status] of [['no','disputed'],['unsure','unclear']]){
+  const f=await fixture(t),gate={...f.options,verifyMode:'gate'};let calls=0;
+  const result=await ai.analyze(f.engine,f.video,gate,new AbortController().signal,{fetcher:modelFixture(()=>calls++,answer)});
   assert.equal(result.events.length,0,answer);assert.equal(result.rejected.length,3);assert.ok(result.rejected.every(r=>r.answer===answer));
-  assert.equal(result.usage.verifyCalls,3);assert.equal(result.usage.verified,0);
-  const again=await ai.analyze(f.engine,f.video,f.options,new AbortController().signal,{fetcher:async()=>{throw Error('cached negative result must be reused');}});
+  assert.equal(result.usage.verifyCalls,3);assert.equal(result.usage.verified,0);assert.equal(result.verifyMode,'gate');
+  const again=await ai.analyze(f.engine,f.video,gate,new AbortController().signal,{fetcher:async()=>{throw Error('cached check must be reused');}});
   assert.equal(again.events.length,0);assert.equal(again.usage.cacheHits,3);
+  // Switching to label mode reuses the same analysis and shows the events with their label.
+  const label=await ai.analyze(f.engine,f.video,f.options,new AbortController().signal,{fetcher:async()=>{throw Error('no new model call');}});
+  assert.equal(label.events.length,3);assert.ok(label.events.every(e=>e.verificationStatus===status&&e.verified===false&&e.approved===false));
  }
  assert.deepEqual(ai.parseVerification('not json'),{answer:'unsure',activity:null,evidence:'Không đọc được JSON xác minh.'});
  assert.equal(ai.parseVerification('{"activity":"maybe","evidence":"x"}').answer,'unsure');
@@ -109,4 +112,13 @@ test('a repeated frame from the model becomes one candidate',()=>{
  const segment={start:0,duration:8,key:'dup'},timestamps=[.5,1.5,2.5,3.5,4.5,5.5,6.5,7.5];
  const e={frame:7,subject:'person',action:'landing',surface:'carpet',query:'foot landing on carpeted floor',evidence:'foot on carpet',confidence:.8};
  const cues=ai.parseEvents(JSON.stringify({events:[e,{...e}]}),segment,timestamps);assert.equal(cues.length,1);assert.equal(cues[0].time,6.5);
+});
+
+test('label mode (default) keeps detected events and attaches the frame-check result',async t=>{
+ const f=await fixture(t);let calls=0;
+ const result=await ai.analyze(f.engine,f.video,f.options,new AbortController().signal,{fetcher:modelFixture(()=>calls++,'no')});
+ assert.equal(result.verifyMode,'label');assert.equal(result.events.length,3);assert.equal(result.rejected.length,0);
+ for(const e of result.events){assert.equal(e.verificationStatus,'disputed');assert.equal(e.verified,false);assert.equal(e.approved,false);assert.match(e.verification,/^being petted/);}
+ assert.throws(()=>ai.verifyMode({verifyMode:'strict'}));assert.equal(ai.verifyMode({}),'label');
+ await assert.rejects(ai.plan(f.video,{...f.options,verifyMode:'off'}));
 });

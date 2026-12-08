@@ -151,11 +151,17 @@ function updatePlayhead() {
   $('.timeline-lanes').style.setProperty('--playhead', (duration ? time / duration * 100 : 0) + '%');
 }
 function eventAsset(event) { return state.assets.get(event.sfxId)?.name || event.name || (event.sfxId ? 'SFX đã lưu trong dự án' : 'Chưa chọn âm thanh'); }
+// Frame-check result from the local model: a listening priority hint, never an approval.
+const CHECK_LABELS = { confirmed: ['Khung hình: có va chạm', 'confirmed'], disputed: ['Khung hình: nghi sai', 'disputed'], unclear: ['Khung hình: chưa rõ', 'unclear'] };
+function checkBadge(event) {
+  const label = CHECK_LABELS[event.verificationStatus]; if (!label) return '';
+  return `<span class="event-check ${label[1]}" title="${esc('AI kiểm tra lại khung ' + (event.frame || '') + ': ' + (event.verification || '') + '. Chỉ là gợi ý để ưu tiên nghe, không thay cho duyệt.')}">${label[0]}</span>`;
+}
 function renderEvents() {
   $('#eventCount').textContent = state.events.length;
   if (!state.events.length) { $('#events').innerHTML = '<div class="empty-events">Chưa có mốc. Phát video và bấm “Mốc tại đầu phát” để bắt đầu.</div>'; controls(); return; }
   $('#events').innerHTML = state.events.map((event, index) => `<article class="event ${event.id === state.selected ? 'selected' : ''}" data-id="${esc(event.id)}">
-    <div class="event-top"><span class="event-number">${String(index + 1).padStart(2, '0')}</span><input class="query" data-field="query" value="${esc(event.query)}" placeholder="Mô tả âm: footsteps, impact, mèo…" aria-label="Mô tả SFX ${index + 1}"><span class="event-review ${event.approved ? 'approved' : ''}">${event.approved ? 'Đã duyệt' : 'Cần duyệt'}</span><select data-field="layer" aria-label="Lớp âm"><option value="sfx" ${event.layer === 'sfx' ? 'selected' : ''}>SFX</option><option value="foley" ${event.layer === 'foley' ? 'selected' : ''}>Foley</option></select><button data-seek="${event.time}" title="Đến mốc">▷</button><button data-delete="${esc(event.id)}" title="Xóa mốc">×</button></div>
+    <div class="event-top"><span class="event-number">${String(index + 1).padStart(2, '0')}</span><input class="query" data-field="query" value="${esc(event.query)}" placeholder="Mô tả âm: footsteps, impact, mèo…" aria-label="Mô tả SFX ${index + 1}"><span class="event-review ${event.approved ? 'approved' : ''}">${event.approved ? 'Đã duyệt' : 'Cần duyệt'}</span>${checkBadge(event)}<select data-field="layer" aria-label="Lớp âm"><option value="sfx" ${event.layer === 'sfx' ? 'selected' : ''}>SFX</option><option value="foley" ${event.layer === 'foley' ? 'selected' : ''}>Foley</option></select><button data-seek="${event.time}" title="Đến mốc">▷</button><button data-delete="${esc(event.id)}" title="Xóa mốc">×</button></div>
     <div class="event-controls"><label>Vị trí (giây)<input data-field="time" type="number" min="0" max="${state.video.duration}" step="0.01" value="${Number(event.time).toFixed(3)}"></label><label>Âm lượng (dB)<input data-field="gainDb" type="number" min="-60" max="12" step="1" value="${event.gainDb}"></label><label>Cắt đầu SFX (giây)<input data-field="trimIn" type="number" min="0" step="0.01" value="${event.trimIn || 0}"></label><label>Độ dài (giây)<input data-field="duration" type="number" min="0.001" step="0.01" placeholder="Hết file" value="${event.duration ?? ''}"></label></div>
     <div class="event-bottom"><span class="event-asset ${event.sfxId ? '' : 'missing'}" title="${esc(eventAsset(event))}">♫ ${esc(eventAsset(event))}</span>${event.sfxId ? `<button class="quiet event-preview" data-preview="${esc(event.sfxId)}">▷ Nghe SFX</button>` : ''}<label class="check"><input data-field="approved" type="checkbox" ${event.approved ? 'checked' : ''} ${!event.sfxId ? 'disabled' : ''}>Đã duyệt</label></div>${event.autoAssigned ? `<p class="event-selection">✦ AI đã tự gắn file · ${esc(event.selectionReason || 'Chọn từ kho âm thanh trên máy.')}</p>` : ''}${event.origin === 'vision' ? `<p class="event-reason">AI gợi ý${event.analysisSource ? ' (' + esc(event.analysisSource) + ')' : ''} · ${esc(event.reason || 'Cần kiểm tra thời điểm theo hình ảnh.')}</p>` : ''}
   </article>`).join('');
@@ -168,7 +174,7 @@ function renderTimeline() {
   $('#ruler').innerHTML = [0, .25, .5, .75, 1].map(f => `<span>${clock(f * duration).slice(0, -4)}</span>`).join('');
   for (const layer of ['foley', 'sfx']) $(`#${layer}Lane`).innerHTML = state.events.filter(e => e.layer === layer).map(e => {
     const length = e.duration || state.assets.get(e.sfxId)?.duration || .5;
-    return `<button class="marker ${layer} ${e.id === state.selected ? 'selected' : ''}" data-select="${esc(e.id)}" style="left:${Math.min(99, e.time / duration * 100)}%;width:${Math.max(.6, Math.min(length, duration - e.time) / duration * 100)}%" title="${esc(`${clock(e.time)} · ${e.query || eventAsset(e)}`)}">${esc(e.query)}</button>`;
+    return `<button class="marker ${layer} ${e.id === state.selected ? 'selected' : ''} ${e.verificationStatus ? 'check-' + esc(e.verificationStatus) : ''}" data-select="${esc(e.id)}" style="left:${Math.min(99, e.time / duration * 100)}%;width:${Math.max(.6, Math.min(length, duration - e.time) / duration * 100)}%" title="${esc(`${clock(e.time)} · ${e.query || eventAsset(e)}${CHECK_LABELS[e.verificationStatus] ? ' · ' + CHECK_LABELS[e.verificationStatus][0] : ''}`)}">${esc(e.query)}</button>`;
   }).join('');
   refreshMix();
 }
@@ -296,7 +302,7 @@ async function updatePlan() {
 async function openSettings(){
  try{applySettings(await api('settings:get'));$('#epidemicKey').value='';$('#epidemicKey').placeholder=state.settings.keys.epidemic.saved?'Đã lưu '+state.settings.keys.epidemic.mask+' · để trống để giữ':'Nhập key MCP cá nhân';
  $('#epidemicKeyStatus').textContent=state.settings.keys.epidemic.saved?state.settings.keys.epidemic.mask:'Chưa có key';
- $('#localModel').value=state.settings.models.ollama;$('#sourceDefault').value=state.settings.sfxSource;$('#searchLimit').value=state.settings.maxSearches;$('#downloadLimit').value=state.settings.maxDownloads;
+ $('#localModel').value=state.settings.models.ollama;$('#sourceDefault').value=state.settings.sfxSource;$('#verifyModeSetting').value=state.settings.verifyMode||'label';$('#searchLimit').value=state.settings.maxSearches;$('#downloadLimit').value=state.settings.maxDownloads;
  $('#encryptionStatus').textContent=state.settings.encryptionAvailable?'✓ Key mã hóa Windows. Chỉ hiển thị trạng thái và phần đã che.':'Mã hóa Windows chưa sẵn sàng; không lưu key dạng văn bản.';
  $('#settingsMessage').textContent='';$('#settingsMessage').classList.remove('error');if(!$('#settingsDialog').open)$('#settingsDialog').showModal();controls();}catch(e){toast(e.message);}
 }
@@ -305,7 +311,7 @@ $('#settingsButton').addEventListener('click',openSettings);
 $('#closeSettings').addEventListener('click',()=>$('#settingsDialog').close());
 $('#settingsDialog').addEventListener('close',()=>{$('#epidemicKey').value='';});
 $('#saveApiSettings').addEventListener('click',()=>settingsTask('Đang lưu Agent và mã hóa key…',async()=>{
- const input={provider:'ollama',models:{ollama:$('#localModel').value.trim()},sfxSource:$('#sourceDefault').value,maxSearches:Number($('#searchLimit').value),maxDownloads:Number($('#downloadLimit').value),useCache:$('#useCache').checked,keys:{epidemic:$('#epidemicKey').value}};
+ const input={provider:'ollama',models:{ollama:$('#localModel').value.trim()},sfxSource:$('#sourceDefault').value,maxSearches:Number($('#searchLimit').value),maxDownloads:Number($('#downloadLimit').value),verifyMode:$('#verifyModeSetting').value,useCache:$('#useCache').checked,keys:{epidemic:$('#epidemicKey').value}};
  const result=await api('settings:save',input);$('#epidemicKey').value='';applySettings(result);$('#epidemicKeyStatus').textContent=result.keys.epidemic.saved?result.keys.epidemic.mask:'Chưa có key';$('#settingsMessage').textContent='Đã lưu. Chưa chạy agent hoặc tải SFX.';
 }));
 $('#testEpidemic').addEventListener('click',()=>settingsTask('Đang xác thực MCP Epidemic…',async()=>{const result=await api('settings:test');$('#settingsMessage').textContent=result.message;}));

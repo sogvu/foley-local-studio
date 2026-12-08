@@ -69,3 +69,9 @@ test('media sampling clamps to final frame and regenerates invalid image cache',
  const media=await ai.prepareMedia(engine,video,segment);assert.equal(media.images.length,1);assert.ok(seen.filter(a=>a.includes('-ss')).every(a=>Number(a[a.indexOf('-ss')+1])<=360));assert.ok(seen.every(a=>a.includes('yuvj420p')));
  const count=seen.length;await ai.prepareMedia(engine,video,segment);assert.equal(seen.length,count);
 });
+
+test('verification mode is a saved setting: label by default, gate allowed, anything else rejected',async t=>{
+ const dir=await fixture(t),s=new Settings(dir,protection());await s.init();assert.equal((await s.public()).verifyMode,'label');
+ await s.save({verifyMode:'gate'});const again=new Settings(dir,protection());await again.init();assert.equal(again.value.verifyMode,'gate');
+ await assert.rejects(again.save({verifyMode:'off'}));assert.equal(again.value.verifyMode,'gate');
+});

@@ -2,7 +2,7 @@
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {modelName,atomicJson}=require('./settings.cjs'),{parseSuggestions}=require('./vision.cjs'),{localModels}=require('./local-runtime.cjs');
 const {stripCodeFences}=require('./utils.cjs');
-const PROMPT_VERSION='local-natural-v061-frame-verified-choice';
+const PROMPT_VERSION='local-natural-v062-frame-verification-label';
 // Keep model output and cached analysis on the same contact-only contract.
 const CONTACT_ACTION = /\b(?:footsteps?|footfalls?|steps?|impact(?:s|ing)?|hit(?:s|ting)?|thud(?:s|ding)?|tap(?:s|ping)?|splash(?:es|ing)?|splat(?:s|ting)?|rustl(?:e|es|ing)|crunch(?:es|ing)?|snap(?:s|ping)?|scrap(?:e|es|ing)|drag(?:s|ging)?|click(?:s|ing)?|clack(?:s|ing)?|slam(?:s|ming)?|knock(?:s|ing)?|squeak(?:s|ing)?|creak(?:s|ing)?|flap(?:s|ping)?|roll(?:s|ing)?|rattl(?:e|es|ing)|scratch(?:es|ing)?|slaps?|slapping|bangs?|banging|thumps?|thumping|clunks?|clunking|bumps?|bumping|pats?|patting|grinds?|grinding|crush(?:es|ing)?|pops?|popping|clangs?|clanging|dings?|dinging|land(?:s|ed|ing)?|drop(?:s|ped|ping)?|fall(?:s|ing)?|stomp(?:s|ing)?|walk(?:s|ing)?|run(?:s|ning)?|chew(?:s|ing)?|dig(?:s|ging)?|pawing)\b/i;
 const NON_CONTACT_SOUND = /\b(?:boing\w*|bonk\w*|cartoon\w*|memes?|whoosh\w*|swish\w*|chirp\w*|bark\w*|meow\w*|vocal\w*|speech|laugh\w*|ambien\w*|atmospher\w*|wind)\b/i;
@@ -21,6 +21,16 @@ function mediaSettings(options = {}) {
   return {segmentSeconds, frames, shortSide};
 }
 
+// "label" (default): keep every detected contact and attach the frame check as a label for the Editor.
+// "gate": keep only candidates the frame check confirmed. Measured with qwen3-vl:2b the check is unreliable
+// either way, so it informs listening order rather than silently dropping events.
+const VERIFY_MODES = ['label', 'gate'], VERIFICATION_STATUS = {yes: 'confirmed', no: 'disputed', unsure: 'unclear'};
+function verifyMode(options = {}) {
+  const mode = options.verifyMode ?? 'label';
+  if (!VERIFY_MODES.includes(mode)) throw Error('Chế độ xác minh phải là "label" hoặc "gate".');
+  return mode;
+}
+function keptByMode(events, mode) { return mode === 'gate' ? events.filter(event => event.verificationStatus === 'confirmed') : events; }
 function genericOnly(event) {
   const action = typeof event.action === 'string' && event.action.trim() ? event.action : event.query;
   return GENERIC_ACTION.test(action) || GENERIC_ACTION.test(event.query) && !CONTACT_ACTION.test(event.query);
@@ -46,33 +56,35 @@ function contactEvents(entries, segment) {
   return unique.slice(0, 2).map((event, index) => {
     const [cue] = parseSuggestions(JSON.stringify({events: [{...event, layer: 'foley'}]}), segment.start, segment.duration);
     const extra = {frame: Number.isInteger(event.frame) ? event.frame : undefined, subject: text(event.subject, 80), action: text(event.action, 80),
-      surface: text(event.surface, 80), evidence: text(event.evidence, 200), verified: event.verified === true, verification: text(event.verification, 200)};
+      surface: text(event.surface, 80), evidence: text(event.evidence, 200), verified: event.verificationStatus === 'confirmed',
+      verificationStatus: Object.values(VERIFICATION_STATUS).includes(event.verificationStatus) ? event.verificationStatus : undefined, verification: text(event.verification, 200)};
     for (const key of Object.keys(extra)) if (extra[key] === undefined) delete extra[key];
     return {...cue, id: segment.key.slice(0, 20) + '-' + index, visibleCause: true,
       confidence: event.confidence, kind: 'contact', ...extra, analysisSource: 'AI local', approved: false};
   });
 }
-function cachedEvents(raw, segment) {
+function cachedEvents(raw, segment, mode = 'label') {
   if (raw?.version !== PROMPT_VERSION || !Array.isArray(raw.events) || raw.events.length > 2) return null;
   const relative = raw.events.map(event => event && typeof event === 'object' && typeof event.time === 'number' ? {...event, time: event.time - segment.start} : null);
-  // A broken or unverified entry means a cache miss, not a newly certified empty analysis.
-  if (!relative.every(event => validContactEvent(event, segment.duration) && event.verified === true)) return null;
-  return contactEvents(relative, segment);
+  // The cache holds every candidate with its frame-check result; a broken or unchecked entry is a miss.
+  if (!relative.every(event => validContactEvent(event, segment.duration) && Object.values(VERIFICATION_STATUS).includes(event.verificationStatus)
+    && event.verified === (event.verificationStatus === 'confirmed'))) return null;
+  return keptByMode(contactEvents(relative, segment), mode);
 }
 
 function validateRange(video,options){const start=Number(options.start??0),end=Number(options.end??video.duration);if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>video.duration||end<=start)throw Error('Khoảng video không hợp lệ.');if(options.provider&&options.provider!=='ollama')throw Error('Đã bỏ API AI cloud; chỉ chạy local.');return {start,end,provider:'ollama',model:modelName(options.model||'qwen3-vl:2b-instruct')};}
 function cacheKey(video,model,start,duration,settings){return crypto.createHash('sha256').update(JSON.stringify([PROMPT_VERSION,video.key,model,start,duration,settings.frames,settings.shortSide])).digest('hex');}
 async function plan(video, options) {
-  const input = validateRange(video, options), settings = mediaSettings(options), segments = [];
+  const input = validateRange(video, options), settings = mediaSettings(options), mode = verifyMode(options), segments = [];
   for (let start = input.start; start < input.end - 1e-8; start += settings.segmentSeconds) {
     const duration = Math.min(settings.segmentSeconds, input.end - start), key = cacheKey(video, input.model, start, duration, settings);
     const file = path.join(video.cache, 'analysis', key + '.json'), segment = {start, duration, key, file, cached: null};
     if (options.useCache !== false) try {
-      segment.cached = cachedEvents(JSON.parse(await fs.readFile(file, 'utf8')), segment);
+      segment.cached = cachedEvents(JSON.parse(await fs.readFile(file, 'utf8')), segment, mode);
     } catch {}
     segments.push(segment);
   }
-  return {...input, ...settings, segments};
+  return {...input, ...settings, verifyMode: mode, segments};
 }
 function publicPlan(p){const localCalls=p.segments.filter(s=>s.cached===null).length;return {...p,segments:p.segments.length,cacheHits:p.segments.length-localCalls,localCalls,newRequests:0,withinLimit:true,upload:'Khung hình chỉ gửi tới Ollama trên máy; không gửi video hoặc SFX lên AI cloud.'};}
 async function validImage(file){try{const bytes=await fs.readFile(file);return bytes.length>100&&bytes.readUInt16BE(0)===0xffd8;}catch{return false;}}
@@ -189,22 +201,23 @@ async function analyze(engine,video,options,signal,dependencies={}){
       if(engine.cancelled||signal.aborted)throw Error('Đã hủy phân tích local.');
       const out = await chat(p.model,[{role:'user',images:media.images,content:prompt(s,media.timestamps,media.frameCount)}],signal,dependencies.fetcher,EVENT_SCHEMA);
       usage.localCalls++;usage.totalTokens+=out.tokens;
-      const candidates=parseEvents(out.text,s,media.timestamps),found=[];usage.candidates+=candidates.length;
+      const candidates=parseEvents(out.text,s,media.timestamps),checked=[];usage.candidates+=candidates.length;
       for(const candidate of candidates){
         if(engine.cancelled||signal.aborted)throw Error('Đã hủy phân tích local.');
         const check=await verify(engine,video,s,media,candidate,p.model,signal,dependencies.fetcher);
         usage.verifyCalls++;usage.localCalls++;usage.totalTokens+=check.tokens;
-        if(check.answer==='yes')found.push({...candidate,verified:true,verification:check.activity+': '+check.evidence});
-        else rejected.push({time:candidate.time,query:candidate.query,frame:candidate.frame,answer:check.answer,activity:check.activity,reason:'Bước xác minh khung hình chọn “'+(check.activity||'không rõ')+'”: '+check.evidence});
+        const status=VERIFICATION_STATUS[check.answer];
+        checked.push({...candidate,verified:status==='confirmed',verificationStatus:status,verification:((check.activity||'không rõ')+': '+check.evidence).slice(0,200)});
+        if(status!=='confirmed'&&p.verifyMode==='gate')rejected.push({time:candidate.time,query:candidate.query,frame:candidate.frame,answer:check.answer,activity:check.activity,reason:'Bước xác minh khung hình chọn “'+(check.activity||'không rõ')+'”: '+check.evidence});
       }
-      usage.verified+=found.length;
-      await atomicJson(s.file,{version:PROMPT_VERSION,events:found});
-      events.push(...found);completed++;
+      usage.verified+=checked.filter(e=>e.verified).length;
+      await atomicJson(s.file,{version:PROMPT_VERSION,events:checked});
+      events.push(...keptByMode(checked,p.verifyMode));completed++;
     }
-    return {events,rejected,usage,provider:'ollama',model:p.model,partial:false,note:'AI chạy trên máy, chỉ đề xuất hành động có căn cứ đã qua bước xác minh khung hình; âm gắn vẫn cần nghe duyệt.'};
+    return {events,rejected,usage,provider:'ollama',model:p.model,partial:false,verifyMode:p.verifyMode,note:p.verifyMode==='gate'?'AI chạy trên máy; chỉ giữ hành động đã qua bước xác minh khung hình. Âm gắn vẫn cần nghe duyệt.':'AI chạy trên máy; mỗi mốc có nhãn xác minh khung hình để ưu tiên nghe. Nhãn là gợi ý của model nhỏ, không phải bằng chứng; âm gắn vẫn cần nghe duyệt.'};
   }catch(error){
     if(completed)return {events,rejected,usage,provider:'ollama',model:p.model,partial:true,warning:error.message+' Đã giữ '+completed+'/'+p.segments.length+' đoạn.',note:'Dùng cache để tiếp tục.'};
     throw error;
   }
 }
-module.exports={PROMPT_VERSION,SEGMENT_SECONDS,FRAMES_PER_SEGMENT,FRAME_SHORT_SIDE,validContactEvent,localModels,parseSuggestions,validateRange,mediaSettings,plan,publicPlan,prepareMedia,parseEvents,parseVerification,chat,verify,saveUsage,analyze,EVENT_SCHEMA,VERIFY_SCHEMA,ACTIVITY_CHOICES};
+module.exports={PROMPT_VERSION,SEGMENT_SECONDS,FRAMES_PER_SEGMENT,FRAME_SHORT_SIDE,validContactEvent,localModels,parseSuggestions,validateRange,mediaSettings,plan,publicPlan,prepareMedia,parseEvents,parseVerification,chat,verify,saveUsage,analyze,EVENT_SCHEMA,VERIFY_SCHEMA,ACTIVITY_CHOICES,VERIFY_MODES,verifyMode};
