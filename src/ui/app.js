@@ -43,6 +43,7 @@ function controls() {
  const source=$('#sfxSource').value,sourceReady=source==='local'?state.count>0:state.settings?.keys.epidemic.saved&&state.settings.keys.epidemic.usable!==false;
  $('#autoSound').disabled=state.busy||!state.video||!modelReady||!sourceReady||!state.autoPlan;
  $('#autoMatch').disabled=state.busy||!state.events.length||!state.count;
+ $('#autoMatch').title=state.busy?'Đang xử lý tác vụ khác.':!state.events.length?'Chưa có mốc để gợi ý âm.':!state.count?'Chưa có kho SFX local. Thêm thư mục ở bước AI chọn SFX.':'Tìm SFX trong kho local cho các mốc chưa gắn âm.';
  for(const id of ['provider','model','aiStart','aiEnd','useCache','autoStart','autoEnd','sfxSource','maxSearches','maxDownloads'])$('#'+id).disabled=state.busy;
  for(const id of ['closeSettings','closeLibrary','closeAnalysis'])$('#'+id).disabled=false;
  for(const id of ['testEpidemic','deleteEpidemic'])$('#'+id).disabled=state.busy||!state.settings?.keys.epidemic.saved;
@@ -160,7 +161,7 @@ function checkBadge(event) {
 }
 function renderEvents() {
   $('#eventCount').textContent = state.events.length;
-  if (!state.events.length) { $('#events').innerHTML = '<div class="empty-events">Chưa có mốc. Phát video và bấm “Mốc tại đầu phát” để bắt đầu.</div>'; controls(); return; }
+  if (!state.events.length) { $('#events').innerHTML = '<div class="empty-events">Chưa có mốc. Chạy Agent ở bước AI chọn SFX, hoặc phát video và bấm “＋ Thêm mốc”. Nút “Gợi ý cho mốc trống” mở khi có mốc chưa gắn âm và kho SFX local.</div>'; controls(); return; }
   $('#events').innerHTML = state.events.map((event, index) => `<article class="event ${event.id === state.selected ? 'selected' : ''}" data-id="${esc(event.id)}">
     <div class="event-top"><span class="event-number">${String(index + 1).padStart(2, '0')}</span><input class="query" data-field="query" value="${esc(event.query)}" placeholder="Mô tả âm: footsteps, impact, mèo…" aria-label="Mô tả SFX ${index + 1}"><span class="event-review ${event.approved ? 'approved' : ''}">${event.approved ? 'Đã duyệt' : 'Cần duyệt'}</span>${checkBadge(event)}<select data-field="layer" aria-label="Lớp âm"><option value="sfx" ${event.layer === 'sfx' ? 'selected' : ''}>SFX</option><option value="foley" ${event.layer === 'foley' ? 'selected' : ''}>Foley</option></select><button data-seek="${event.time}" title="Đến mốc">▷</button><button data-delete="${esc(event.id)}" title="Xóa mốc">×</button></div>
     <div class="event-controls"><label>Vị trí (giây)<input data-field="time" type="number" min="0" max="${state.video.duration}" step="0.01" value="${Number(event.time).toFixed(3)}"></label><label>Âm lượng (dB)<input data-field="gainDb" type="number" min="-60" max="12" step="1" value="${event.gainDb}"></label><label>Cắt đầu SFX (giây)<input data-field="trimIn" type="number" min="0" step="0.01" value="${event.trimIn || 0}"></label><label>Độ dài (giây)<input data-field="duration" type="number" min="0.001" step="0.01" placeholder="Hết file" value="${event.duration ?? ''}"></label></div>

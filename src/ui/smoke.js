@@ -30,3 +30,50 @@ window.foleyLocalSmoke=async()=>{
  $('#toast').hidden=true;dirty(false);
  return {ok:!errors.length,errors,liveApiCalled:false,geminiRemoved:true,agent:result.usage,cached:again.usage,exported:true,checks:['local-only UI','masked encrypted key','mock MCP search/download','automatic timeline cue','cache reuse','review gate','project roundtrip','WAV export','no duplicate cues']};
 };
+
+// Click-through of the main flow with the real buttons (dialogs and models are stubbed in smoke mode):
+// open video → Agent → edit time/gain/trim/length → replace SFX → delete → save/open project → approve → export.
+// Also records, for every locked main button, the on-screen text that explains why it is locked.
+window.foleyWalkthrough=async()=>{
+ const errors=[],steps=[],locks=[],check=(ok,msg)=>{if(!ok)errors.push(msg);},wait=ms=>new Promise(r=>setTimeout(r,ms));
+ async function idle(label){const end=Date.now()+60000;await wait(30);while(state.busy){if(Date.now()>end)throw Error('Walkthrough timeout '+label);await wait(40);}}
+ const visible=sel=>{const n=$(sel);return !!n&&!n.hidden&&!!n.offsetParent&&n.textContent.trim();};
+ const reasons={autoSound:['#autoPlan','#autoLibrary','#aiStatus'],export:['#exportReadiness'],analyzeAI:['#aiStatus','#analysisPlan'],autoMatch:['.empty-events']};
+ function audit(stage){for(const id of ['autoSound','export','saveProject','playMix','addEvent','autoMatch']){const b=$('#'+id);if(!b?.disabled)continue;
+  const page=b.closest('.workflow-page')?.id.replace('page-','');if(page&&page!==state.page)setPage(page,false);
+  const why=(reasons[id]||[]).map(s=>visible(s)?$(s).textContent.trim():'').filter(Boolean);
+  const noVideo=!state.video&&/video/i.test($('#autoSource')?.textContent+$('#exportReadiness')?.textContent);
+  locks.push({stage,id,label:b.textContent.trim(),reason:why[0]||(noVideo?'(chưa có video)':''),explained:!!why.length||noVideo});}}
+ const field=(id,name)=>[...document.querySelectorAll('.event')].find(r=>r.dataset.id===id)?.querySelector(`[data-field=${name}]`);
+ function setField(id,name,value){const input=field(id,name);check(!!input,'Field '+name+' exists');if(!input)return;if(input.type==='checkbox')input.checked=value;else input.value=value;input.dispatchEvent(new Event('change',{bubbles:true}));}
+ state.events=[];state.video=null;dirty(false);renderEvents();updateWorkflow();controls();
+ audit('trước khi mở video');
+ $('#openVideo').click();await idle('open video');check(state.video?.name==='Video-demo-6-giay.mp4','Open video button loads the chosen file');steps.push('mở video');
+ setPage('library',false);await updateAutoPlan();audit('đã mở video, trước Agent');
+ check(!$('#autoSound').disabled,'Agent enabled with video, model, source and plan');
+ $('#autoSound').click();await idle('agent');
+ check(state.events.length>0&&state.events.every(e=>!e.approved),'Agent places unapproved cues');steps.push('Agent gắn '+state.events.length+' mốc');
+ check(state.page==='edit','Agent result opens Nghe & chỉnh');audit('sau Agent, chưa duyệt');
+ const cue=state.events[0];selectEvent(cue.id,false);
+ setField(cue.id,'time',1.25);setField(cue.id,'gainDb',-12);setField(cue.id,'trimIn',.05);setField(cue.id,'duration',.4);
+ check(cue.time===1.25&&cue.gainDb===-12&&cue.trimIn===.05&&cue.duration===.4&&!cue.approved,'Edits apply and keep the cue unapproved');steps.push('sửa thời điểm/âm lượng/cắt đầu/độ dài');
+ const before=cue.sfxId;await searchAssets('');await wait(50);
+ const other=[...document.querySelectorAll('.asset button[data-use]')].find(b=>b.dataset.use!==before&&b.dataset.use!=='live-smoke-missing');
+ check(!!other&&!other.disabled,'A different SFX can be chosen for the selected cue');
+ if(other){other.click();await idle('replace');check(cue.sfxId===other.dataset.use&&!cue.approved,'Replace SFX changes the asset and needs review again');steps.push('thay SFX');}
+ $('#addEvent').click();await wait(30);const extra=state.events.find(e=>e.origin==='manual');
+ check(!!extra&&field(extra.id,'approved')?.disabled,'A cue without SFX cannot be approved');
+ check($('#export').disabled&&/cần chọn âm|duyệt/.test($('#exportReadiness').textContent),'Export lock explains pending cues');
+ document.querySelector(`[data-delete="${extra?.id}"]`)?.click();await wait(30);check(!state.events.some(e=>e.id===extra?.id),'Delete removes the cue');steps.push('thêm và xóa mốc');
+ $('#saveProject').click();await idle('save');check(!state.dirty,'Save clears the unsaved flag');
+ const saved=JSON.stringify(state.events.map(e=>[e.id,e.time,e.gainDb,e.trimIn,e.duration,e.sfxId]));
+ cue.gainDb=0;state.dirty=false;$('#openProject').click();await idle('open project');
+ check(JSON.stringify(state.events.map(e=>[e.id,e.time,e.gainDb,e.trimIn,e.duration,e.sfxId]))===saved,'Open project restores the Editor edits');steps.push('lưu và mở lại dự án');
+ for(const e of state.events){setField(e.id,'approved',true);}
+ check(state.events.every(e=>e.approved)&&!$('#export').disabled,'Export unlocks after every cue is approved');
+ setPage('export',false);$('#export').click();await idle('export');
+ check(!!state.output?.output&&!$('#exportResult').hidden,'Export button writes stems and shows the result');steps.push('duyệt và xuất WAV');
+ audit('sau khi xuất');
+ const unexplained=locks.filter(l=>!l.explained);
+ return {ok:!errors.length,errors,steps,locks,unexplained,output:state.output?.output||null,stems:(state.output?.stems||[]).map(s=>s.path)};
+};

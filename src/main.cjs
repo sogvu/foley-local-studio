@@ -223,6 +223,10 @@ app.whenReady().then(async () => {
     console.log('UI smoke: liveAudio');
     state.liveAudio=await window.webContents.executeJavaScript(`window.foleyLiveAudioSmoke(${JSON.stringify(livePayload)})`,true);
     state.ok=state.ok&&state.liveAudio.ok;
+    console.log('UI smoke: walkthrough');
+    state.walkthrough=await window.webContents.executeJavaScript('window.foleyWalkthrough()',true);
+    for(const stem of state.walkthrough.stems){const p=await engine.probe(stem);if(p.channels!==2||p.sampleRate!==48000||p.audioCodec!=='pcm_s24le'){state.walkthrough.ok=false;state.walkthrough.errors.push('Stem format '+path.basename(stem));}}
+    state.ok=state.ok&&state.walkthrough.ok&&!state.walkthrough.unexplained.length;
     await new Promise(resolve => setTimeout(resolve, 400));
     await window.webContents.executeJavaScript('document.querySelector("#openAnalysis").click()');
     await new Promise(resolve => setTimeout(resolve, 200));
