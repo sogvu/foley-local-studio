@@ -40,7 +40,7 @@ function controls() {
  for(const id of ['saveProject','proxy','scenes','addEvent','export','playMix','openAnalysis','autoFullClip'])$('#'+id).disabled=state.busy||!state.video;
  const modelReady=state.localAvailable&&state.models.includes($('#model').value.trim());
  $('#analyzeAI').disabled=state.busy||!state.video||!modelReady;
- const source=$('#sfxSource').value,sourceReady=source==='local'?state.count>0:state.settings?.keys.epidemic.saved;
+ const source=$('#sfxSource').value,sourceReady=source==='local'?state.count>0:state.settings?.keys.epidemic.saved&&state.settings.keys.epidemic.usable!==false;
  $('#autoSound').disabled=state.busy||!state.video||!modelReady||!sourceReady||!state.autoPlan;
  $('#autoMatch').disabled=state.busy||!state.events.length||!state.count;
  for(const id of ['provider','model','aiStart','aiEnd','useCache','autoStart','autoEnd','sfxSource','maxSearches','maxDownloads'])$('#'+id).disabled=state.busy;
@@ -113,7 +113,8 @@ function updateWorkflow() {
   $('#autoLibrary').textContent = state.count ? `✓ ${state.count.toLocaleString('vi-VN')} âm thanh đã có sẵn để AI lựa chọn.` : 'Chưa có kho âm. Mở phần Quản lý kho bên dưới để thêm thư mục một lần.';
   $('#autoLibrary').classList.toggle('empty', !state.count);
   $('#autoProviderLabel').textContent='AI local · '+(state.settings?.models.ollama||'qwen3-vl:2b-instruct');
-  $('#autoLibrary').textContent=$('#sfxSource').value==='local'?(state.count+' âm đã lưu trên máy.'):'Epidemic MCP · key '+(state.settings?.keys.epidemic.saved?'đã lưu; tải khi có quyền.':'chưa được nhập.');
+  $('#autoLibrary').textContent=$('#sfxSource').value==='local'?(state.count+' âm đã lưu trên máy.'):'Epidemic MCP · key '+(keyBroken()?'đã lưu nhưng không giải mã được trên tài khoản Windows này — mở Cài đặt, xóa và nhập lại.':state.settings?.keys.epidemic.saved?'đã lưu; tải khi có quyền.':'chưa được nhập. Mở Cài đặt để nhập key, hoặc chọn nguồn Kho local.');
+ $('#autoLibrary').classList.toggle('empty',$('#sfxSource').value==='local'?!state.count:!state.settings?.keys.epidemic.saved||keyBroken());
   $('#autoRangeNote').textContent = state.video && Number($('#autoStart').value) === 0 && Number($('#autoEnd').value) >= state.video.duration ? 'Toàn bộ clip · chia đoạn xử lý tuần tự, giữ cache để tiếp tục khi cần.' : 'Xử lý đúng khoảng đã chọn. Bấm Chọn toàn bộ clip để làm hết video.';
 }
 document.querySelectorAll('button[data-page],button[data-go]').forEach(button => button.addEventListener('click', () => setPage(button.dataset.page || button.dataset.go)));
@@ -299,12 +300,14 @@ async function updatePlan() {
   try { const p = await api('vision:plan', aiInput()); if (seq !== state.planSeq) return; $('#analysisPlan').classList.toggle('over-limit', !p.withinLimit); $('#analysisPlan').textContent = p.provider === 'ollama' ? `${p.segments} đoạn · ${p.cacheHits} đoạn đã lưu. ${p.upload}.` : `${p.newRequests} lượt API mới / giới hạn ${p.maxRequests} · ${p.cacheHits} đoạn đã lưu. ${p.upload}.`; }
   catch (e) { if (seq === state.planSeq) $('#analysisPlan').textContent = e.message; }
 }
+const BROKEN_KEY='Key đã lưu không giải mã được trên tài khoản Windows này — hãy xóa và nhập lại.';
+function keyBroken(){return state.settings?.keys.epidemic.saved&&state.settings.keys.epidemic.usable===false;}
+function showKeyStatus(){const k=state.settings.keys.epidemic;$('#epidemicKeyStatus').textContent=!k.saved?'Chưa có key':k.usable===false?'⚠ '+k.mask+' · '+BROKEN_KEY:k.mask;$('#epidemicKeyStatus').classList.toggle('error',k.usable===false);$('#deleteEpidemic').textContent=k.usable===false?'Xóa key lỗi để nhập lại':'Xóa key';$('#epidemicKey').placeholder=k.saved&&k.usable!==false?'Đã lưu '+k.mask+' · để trống để giữ':'Nhập key MCP cá nhân';}
 async function openSettings(){
- try{applySettings(await api('settings:get'));$('#epidemicKey').value='';$('#epidemicKey').placeholder=state.settings.keys.epidemic.saved?'Đã lưu '+state.settings.keys.epidemic.mask+' · để trống để giữ':'Nhập key MCP cá nhân';
- $('#epidemicKeyStatus').textContent=state.settings.keys.epidemic.saved?state.settings.keys.epidemic.mask:'Chưa có key';
+ try{applySettings(await api('settings:get'));$('#epidemicKey').value='';showKeyStatus();
  $('#localModel').value=state.settings.models.ollama;$('#sourceDefault').value=state.settings.sfxSource;$('#verifyModeSetting').value=state.settings.verifyMode||'label';$('#searchLimit').value=state.settings.maxSearches;$('#downloadLimit').value=state.settings.maxDownloads;
  $('#encryptionStatus').textContent=state.settings.encryptionAvailable?'✓ Key mã hóa Windows. Chỉ hiển thị trạng thái và phần đã che.':'Mã hóa Windows chưa sẵn sàng; không lưu key dạng văn bản.';
- $('#settingsMessage').textContent='';$('#settingsMessage').classList.remove('error');if(!$('#settingsDialog').open)$('#settingsDialog').showModal();controls();}catch(e){toast(e.message);}
+ $('#settingsMessage').textContent=keyBroken()?BROKEN_KEY+' Bấm “Xóa key lỗi để nhập lại”, dán key mới rồi bấm Lưu.':'';$('#settingsMessage').classList.toggle('error',keyBroken());if(!$('#settingsDialog').open)$('#settingsDialog').showModal();controls();}catch(e){toast(e.message);}
 }
 async function settingsTask(message,fn){$('#settingsMessage').textContent=message;$('#settingsMessage').classList.remove('error');return task(message,async()=>{try{await fn();}catch(e){$('#settingsMessage').textContent=e.message;$('#settingsMessage').classList.add('error');throw e;}});}
 $('#settingsButton').addEventListener('click',openSettings);
@@ -312,10 +315,10 @@ $('#closeSettings').addEventListener('click',()=>$('#settingsDialog').close());
 $('#settingsDialog').addEventListener('close',()=>{$('#epidemicKey').value='';});
 $('#saveApiSettings').addEventListener('click',()=>settingsTask('Đang lưu Agent và mã hóa key…',async()=>{
  const input={provider:'ollama',models:{ollama:$('#localModel').value.trim()},sfxSource:$('#sourceDefault').value,maxSearches:Number($('#searchLimit').value),maxDownloads:Number($('#downloadLimit').value),verifyMode:$('#verifyModeSetting').value,useCache:$('#useCache').checked,keys:{epidemic:$('#epidemicKey').value}};
- const result=await api('settings:save',input);$('#epidemicKey').value='';applySettings(result);$('#epidemicKeyStatus').textContent=result.keys.epidemic.saved?result.keys.epidemic.mask:'Chưa có key';$('#settingsMessage').textContent='Đã lưu. Chưa chạy agent hoặc tải SFX.';
+ const result=await api('settings:save',input);$('#epidemicKey').value='';applySettings(result);showKeyStatus();$('#settingsMessage').textContent=keyBroken()?BROKEN_KEY:'Đã lưu. Bấm Kiểm tra key để xác thực với Epidemic.';
 }));
 $('#testEpidemic').addEventListener('click',()=>settingsTask('Đang xác thực MCP Epidemic…',async()=>{const result=await api('settings:test');$('#settingsMessage').textContent=result.message;}));
-$('#deleteEpidemic').addEventListener('click',()=>settingsTask('Đang xóa key Epidemic…',async()=>{applySettings(await api('settings:delete-key','epidemic'));$('#epidemicKey').value='';$('#epidemicKeyStatus').textContent='Chưa có key';$('#settingsMessage').textContent='Đã xóa key Epidemic.';}));
+$('#deleteEpidemic').addEventListener('click',()=>settingsTask('Đang xóa key Epidemic…',async()=>{applySettings(await api('settings:delete-key','epidemic'));$('#epidemicKey').value='';showKeyStatus();$('#settingsMessage').textContent='Đã xóa key Epidemic. Dán key mới vào ô Key rồi bấm Lưu.';setTimeout(()=>$('#epidemicKey').focus(),0);}));
 $('#refreshLocal').addEventListener('click',()=>settingsTask('Đang kiểm tra AI local…',async()=>{setAI(await api('vision:status'));$('#settingsMessage').textContent=state.localAvailable?'Đã đọc danh sách model local.':'AI local chưa sẵn sàng.';}));
 $('#model').addEventListener('change',()=>task('Lưu model local…',async()=>applySettings(await api('settings:save',{models:{ollama:$('#model').value.trim()}}))));
 $('#useCache').addEventListener('change',()=>{updatePlan();updateAutoPlan();api('settings:save',{useCache:$('#useCache').checked}).then(applySettings).catch(e=>toast(e.message));});

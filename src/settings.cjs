@@ -1,6 +1,7 @@
 'use strict';
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const MAX_API_REQUESTS=10000;
+const UNUSABLE_KEY='Key đã lưu không giải mã được trên tài khoản Windows này — hãy xóa và nhập lại trong Cài đặt.';
 const DEFAULTS=Object.freeze({provider:'ollama',models:{ollama:'qwen3-vl:2b-instruct',embedding:'nomic-embed-text'},maxRequests:5,useCache:true,verifyMode:'label',sfxSource:'epidemic',maxSearches:10,maxDownloads:5,loudnessTarget:-23,audioFeaturesVersion:'v1',materialFadeProfiles:{wood:{attackMs:5,decayMs:40,curve:'equal-power'},metal:{attackMs:15,decayMs:80,curve:'equal-power'},stone:{attackMs:10,decayMs:60,curve:'equal-power'},glass:{attackMs:5,decayMs:30,curve:'equal-power'},cloth:{attackMs:20,decayMs:100,curve:'equal-power'},water:{attackMs:30,decayMs:150,curve:'equal-power'},flesh:{attackMs:10,decayMs:50,curve:'equal-power'},generic:{attackMs:10,decayMs:50,curve:'equal-power'}}});
 function modelName(value,provider='ollama'){if(provider!=='ollama')throw Error('Ứng dụng chỉ dùng AI local.');const model=String(value||'').trim();if(!/^[a-zA-Z0-9][a-zA-Z0-9._:\/-]{0,149}$/.test(model)||/cloud|:\/\/|\.\./i.test(model))throw Error('Chọn model local hợp lệ, không dùng model cloud.');return model;}
 async function atomicJson(file,value){await fs.mkdir(path.dirname(file),{recursive:true});const temp=file+'.'+crypto.randomUUID()+'.tmp';try{await fs.writeFile(temp,JSON.stringify(value,null,2),{mode:0o600});await fs.rename(temp,file);}finally{await fs.rm(temp,{force:true}).catch(()=>{});}}
@@ -25,7 +26,10 @@ class Settings {
   }catch(e){if(e.code!=='ENOENT')throw Error('Không đọc được kho khóa; không ghi đè khóa cũ.');}
   if(migrated)await atomicJson(path.join(this.dataDir,'settings.json'),{version:1,...this.value});
  }
- async public(){return {...structuredClone(this.value),encryptionAvailable:await this.protection.available(),keys:{epidemic:{saved:!!this.keys.epidemic,mask:this.keys.epidemic?'••••••••'+String(this.keys.epidemic.tail||'').slice(-4):''}}};}
+ async public(){return {...structuredClone(this.value),encryptionAvailable:await this.protection.available(),keys:{epidemic:{saved:!!this.keys.epidemic,usable:await this.keyUsable('epidemic'),mask:this.keys.epidemic?'••••••••'+String(this.keys.epidemic.tail||'').slice(-4):''}}};}
+ // Whether the stored key still decrypts on this Windows account. The result is cached per ciphertext and
+ // the decrypted value is dropped at once; null means there is no key or encryption is unavailable.
+ async keyUsable(provider){const entry=this.keys[provider];if(!entry)return null;if(this.usable?.encrypted===entry.encrypted)return this.usable.ok;if(!await this.protection.available())return null;let ok;try{const key=await this.protection.decrypt(Buffer.from(entry.encrypted,'base64'));ok=typeof key==='string'&&key.length>0;}catch{ok=false;}this.usable={encrypted:entry.encrypted,ok};return ok;}
  async save(input){
   if(!input||typeof input!=='object')throw Error('Cài đặt không hợp lệ.');if(input.provider&&input.provider!=='ollama')throw Error('Đã bỏ API AI cloud; dùng Ollama local.');
   if(input.keys&&Object.keys(input.keys).some(k=>k!=='epidemic'))throw Error('Chỉ nhập key Epidemic Sound.');
@@ -42,8 +46,8 @@ class Settings {
   const raw=input.keys?.epidemic;if(raw!==undefined&&raw!==''){if(typeof raw!=='string'||raw.trim().length<16||raw.trim().length>512||/\s/.test(raw.trim()))throw Error('Key Epidemic không hợp lệ.');if(!await this.protection.available())throw Error('Mã hóa Windows chưa sẵn sàng.');const encrypted=await this.protection.encrypt(raw.trim());keys.epidemic={encrypted:Buffer.from(encrypted).toString('base64'),tail:raw.trim().slice(-4)};await atomicJson(path.join(this.dataDir,'credentials.encrypted.json'),{version:1,keys});this.keys=keys;}
   delete this.keys.gemini;await atomicJson(path.join(this.dataDir,'settings.json'),{version:1,...next});this.value=next;return this.public();
  }
- async getKey(provider){if(provider!=='epidemic')throw Error('Chỉ dùng key Epidemic.');if(!this.keys.epidemic)throw Error('Chưa có key Epidemic.');if(!await this.protection.available())throw Error('Mã hóa Windows chưa sẵn sàng.');try{const key=await this.protection.decrypt(Buffer.from(this.keys.epidemic.encrypted,'base64'));return key;}catch{throw Error('Không giải mã được key trên tài khoản Windows hiện tại.');}}
+ async getKey(provider){if(provider!=='epidemic')throw Error('Chỉ dùng key Epidemic.');if(!this.keys.epidemic)throw Error('Chưa có key Epidemic.');if(!await this.protection.available())throw Error('Mã hóa Windows chưa sẵn sàng.');try{const key=await this.protection.decrypt(Buffer.from(this.keys.epidemic.encrypted,'base64'));return key;}catch{this.usable={encrypted:this.keys.epidemic.encrypted,ok:false};throw Error(UNUSABLE_KEY);}}
  async removeKey(provider){if(!['epidemic','gemini'].includes(provider))throw Error('Loại khóa không hợp lệ.');const keys=structuredClone(this.keys);delete keys[provider];await atomicJson(path.join(this.dataDir,'credentials.encrypted.json'),{version:1,keys});this.keys=keys;return this.public();}
 }
 function windowsProtection(safeStorage){return {available:async()=>typeof safeStorage.isAsyncEncryptionAvailable==='function'?safeStorage.isAsyncEncryptionAvailable():safeStorage.isEncryptionAvailable(),encrypt:async key=>typeof safeStorage.encryptStringAsync==='function'?safeStorage.encryptStringAsync(key):safeStorage.encryptString(key),decrypt:async bytes=>{if(typeof safeStorage.decryptStringAsync!=='function')return safeStorage.decryptString(bytes);const value=await safeStorage.decryptStringAsync(bytes);return typeof value==='string'?value:value.result;}};}
-module.exports={MAX_API_REQUESTS,DEFAULTS,Settings,modelName,atomicJson,windowsProtection};
+module.exports={UNUSABLE_KEY,MAX_API_REQUESTS,DEFAULTS,Settings,modelName,atomicJson,windowsProtection};

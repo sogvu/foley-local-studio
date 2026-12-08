@@ -75,3 +75,21 @@ test('verification mode is a saved setting: label by default, gate allowed, anyt
  await s.save({verifyMode:'gate'});const again=new Settings(dir,protection());await again.init();assert.equal(again.value.verifyMode,'gate');
  await assert.rejects(again.save({verifyMode:'off'}));assert.equal(again.value.verifyMode,'gate');
 });
+
+test('a stored key that no longer decrypts is reported as unusable without exposing it', async () => {
+  const fs = require('node:fs/promises'), os = require('node:os'), path = require('node:path');
+  const { Settings, UNUSABLE_KEY } = require('../src/settings.cjs');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'foley-broken-key-'));
+  try {
+    const good = { available: async () => true, encrypt: async key => Buffer.from('enc:' + key), decrypt: async bytes => { const s = Buffer.from(bytes).toString(); if (!s.startsWith('enc:')) throw Error('bad'); return s.slice(4); } };
+    const settings = new Settings(dir, good); await settings.init();
+    await settings.save({ keys: { epidemic: 'fixture-key-0123456789abcdef' } });
+    assert.equal((await settings.public()).keys.epidemic.usable, true);
+    const other = new Settings(dir, { ...good, decrypt: async () => { throw Error('wrong account'); } }); await other.init();
+    const pub = await other.public();
+    assert.equal(pub.keys.epidemic.saved, true); assert.equal(pub.keys.epidemic.usable, false);
+    assert.ok(!JSON.stringify(pub).includes('fixture-key-0123456789abcdef'));
+    await assert.rejects(other.getKey('epidemic'), error => error.message === UNUSABLE_KEY);
+    const cleared = await other.removeKey('epidemic'); assert.equal(cleared.keys.epidemic.saved, false); assert.equal(cleared.keys.epidemic.usable, null);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});

@@ -275,3 +275,4 @@ footer #dirty { font-size: 10px; }
   .settings-body { max-height: calc(100vh - 235px); }
   .analysis-body { max-height: calc(100vh - 210px); }
 }
+#epidemicKeyStatus.error { color: #b44731; font-weight: 600; white-space: normal; }
