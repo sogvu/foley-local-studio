@@ -1,5 +1,5 @@
 'use strict';
-const test = require('node:test');
+const { test, after } = require('node:test');
 const assert = require('node:assert');
 const fs = require('node:fs/promises');
 const os = require('node:os');
@@ -13,9 +13,18 @@ const embeddings = require('../src/embedding-search.cjs');
 
 const FFMPEG = process.env.FFMPEG_PATH || 'ffmpeg';
 
+const createdDirs = [];
+
 async function tempDir(name) {
-  return fs.mkdtemp(path.join(os.tmpdir(), `foley-test-${name}-`));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), `foley-test-${name}-`));
+  createdDirs.push(dir);
+  return dir;
 }
+
+// Xóa mọi thư mục tạm sau khi file test kết thúc, kể cả khi test thất bại.
+after(async () => {
+  await Promise.all(createdDirs.map(dir => fs.rm(dir, { recursive: true, force: true }).catch(() => {})));
+});
 
 function ffmpegOrThrow(args) {
   const result = spawnSync(FFMPEG, ['-v', 'error', '-y', ...args], { encoding: 'utf8' });

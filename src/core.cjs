@@ -249,10 +249,12 @@ class Engine {
             filters.push(`[${index}:a:0]atrim=start=${event.trimIn}:duration=${event.duration},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${event.gainDb}dB,afade=t=in:st=0:d=${fade},afade=t=out:st=${Math.max(0, event.duration - fade)}:d=${fade},adelay=${Math.round(event.time * 48000)}S:all=1[a${index}]`);
             labels.push(`[a${index}]`);
           });
-          filters.push(`${labels.join('')}amix=inputs=${batch.length}:normalize=0:dropout_transition=0,apad,atrim=duration=${video.duration}[out]`);
-          const script = path.join(temp, `${layer}-${start}.txt`), chunk = path.join(temp, `${layer}-${start}.wav`);
-          await fs.writeFile(script, filters.join(';\n'));
-          await this.run(this.ffmpeg, [...args, '-/filter_complex', script, '-map', '[out]', '-ar', '48000', '-ac', '2', '-c:a', 'pcm_f32le', '-threads', '2', '-y', chunk]); chunks.push(chunk);
+          filters.push(`${labels.join('')}amix=inputs=${batch.length}:normalize=0:dropout_transition=0,apad=whole_len=${Math.round(video.duration * 48000)}[out]`);
+          // Filtergraph truyền thẳng qua -filter_complex: cú pháp -/filter_complex (đọc từ file) không có ở mọi bản FFmpeg.
+          // Một lô tối đa 24 mốc nên dòng lệnh vẫn ngắn.
+          const chunk = path.join(temp, `${layer}-${start}.wav`);
+          // apad=whole_len chặn độ dài; -t chặn phần mốc vượt cuối video. atrim=duration sau apad không cắt đúng trên FFmpeg 6.1.
+          await this.run(this.ffmpeg, [...args, '-filter_complex', filters.join(';'), '-map', '[out]', '-t', String(video.duration), '-ar', '48000', '-ac', '2', '-c:a', 'pcm_f32le', '-threads', '2', '-y', chunk]); chunks.push(chunk);
           this.progress(`Ghép ${label}: ${Math.min(start + 24, selected.length)}/${selected.length}`, layer === 'foley' ? 30 : 60);
         }
         const target = path.join(output, filename);
@@ -260,8 +262,7 @@ class Engine {
         else {
           const args = [...base]; chunks.forEach(chunk => args.push('-i', chunk));
           const filter = `${chunks.map((_, i) => `[${i}:a:0]`).join('')}amix=inputs=${chunks.length}:normalize=0:dropout_transition=0,alimiter=limit=0.891251:level=false:latency=true[out]`;
-          const script = path.join(temp, `${layer}-final.txt`); await fs.writeFile(script, filter);
-          await this.run(this.ffmpeg, [...args, '-/filter_complex', script, '-map', '[out]', '-t', String(video.duration), ...wav, '-y', target]);
+          await this.run(this.ffmpeg, [...args, '-filter_complex', filter, '-map', '[out]', '-t', String(video.duration), ...wav, '-y', target]);
         }
         stems.push({ name: label, path: target });
       }
