@@ -1,77 +1,14 @@
 'use strict';
-const fs = require('node:fs/promises');
-const path = require('node:path');
-const crypto = require('node:crypto');
 const { runFFmpeg } = require('./utils.cjs');
 
+const FFMPEG_TIMEOUT = 30000;
+
+// FFmpeg hiện tại không có filter "crosscorrelation" (đã kiểm tra trên bản dựng Linux và danh sách filter),
+// nên đường này luôn thất bại. Giữ hàm để tương thích API, nhưng trả null ngay mà không ghi file tạm.
+// Muốn dùng lại phải hiện thực tương quan chéo bằng JavaScript trên PCM đã giải mã.
 async function crossCorrelationOnset(ffmpeg, videoPath, sfxPath, eventTime, videoDuration, tolerance = 0.05) {
-  // Extract video audio segment around event time (±200ms window)
-  const windowStart = Math.max(0, eventTime - 0.2);
-  const windowDuration = Math.min(0.4, videoDuration - windowStart);
-
-  const videoAudioFile = path.join(path.dirname(videoPath), `video-audio-${crypto.randomUUID()}.wav`);
-  const sfxAudioFile = path.join(path.dirname(sfxPath), `sfx-audio-${crypto.randomUUID()}.wav`);
-
-  try {
-    // Extract video audio segment
-    await runFFmpeg(ffmpeg, [
-      '-v', 'error',
-      '-nostdin',
-      '-ss', String(windowStart),
-      '-t', String(windowDuration),
-      '-i', videoPath,
-      '-vn',
-      '-ac', '1',
-      '-ar', '16000',
-      '-c:a', 'pcm_s16le',
-      '-y', videoAudioFile
-    ]);
-
-    // Extract SFX audio (first 500ms for cross-correlation)
-    await runFFmpeg(ffmpeg, [
-      '-v', 'error',
-      '-nostdin',
-      '-i', sfxPath,
-      '-t', '0.5',
-      '-vn',
-      '-ac', '1',
-      '-ar', '16000',
-      '-c:a', 'pcm_s16le',
-      '-y', sfxAudioFile
-    ]);
-
-    // Cross-correlation using FFmpeg's afir or using a simple approach
-    // We'll use the crosscorrelation filter
-    const { stderr } = await runFFmpeg(ffmpeg, [
-      '-v', 'error',
-      '-nostdin',
-      '-i', videoAudioFile,
-      '-i', sfxAudioFile,
-      '-filter_complex', '[0:a][1:a]crosscorrelation=size=65536:algorithm=fast',
-      '-f', 'null', '-'
-    ]);
-
-    // Parse cross-correlation output to find peak
-    const peakMatch = stderr.match(/max_correlation=([\d.-]+).*max_correlation_time=([\d.-]+)/);
-    if (peakMatch) {
-      const maxCorr = parseFloat(peakMatch[1]);
-      const maxCorrTime = parseFloat(peakMatch[2]);
-
-      if (maxCorr > 0.3) { // Threshold for meaningful correlation
-        // maxCorrTime is the offset in the video audio where SFX best matches
-        // Convert to trimIn offset for SFX
-        const trimInOffset = Math.max(0, maxCorrTime);
-        if (trimInOffset <= tolerance) {
-          return { offset: trimInOffset, confidence: maxCorr, method: 'cross-correlation' };
-        }
-      }
-    }
-
-    return null;
-  } finally {
-    await fs.rm(videoAudioFile, { force: true }).catch(() => {});
-    await fs.rm(sfxAudioFile, { force: true }).catch(() => {});
-  }
+  void ffmpeg; void videoPath; void sfxPath; void eventTime; void videoDuration; void tolerance;
+  return null;
 }
 
 async function silencedetectOnset(ffmpeg, sfxPath, thresholdDb = -42, minDuration = 0.015) {
@@ -82,7 +19,7 @@ async function silencedetectOnset(ffmpeg, sfxPath, thresholdDb = -42, minDuratio
     '-i', sfxPath,
     '-af', `silencedetect=noise=${thresholdDb}dB:d=${minDuration}`,
     '-f', 'null', '-'
-  ]);
+  ], { timeout: FFMPEG_TIMEOUT });
 
   // Parse silencedetect output
   const silenceStarts = [];
@@ -108,34 +45,40 @@ async function silencedetectOnset(ffmpeg, sfxPath, thresholdDb = -42, minDuratio
   return { offset: 0, confidence: 0.5, method: 'silencedetect-none' };
 }
 
-async function spectralFluxOnset(ffmpeg, sfxPath, minFlux = 0.1) {
-  // Use spectral flux to detect first significant transient
-  const { stderr } = await runFFmpeg(ffmpeg, [
-    '-v', 'error',
+// Tìm frame có spectral flux nổi bật nhất so với mức nền của chính file.
+// Heuristic chưa được kiểm chứng bằng nghe duyệt: chỉ đánh dấu khi đỉnh gấp ≥ 4 lần trung vị.
+async function spectralFluxOnset(ffmpeg, sfxPath, minRatio = 4) {
+  const { stdout } = await runFFmpeg(ffmpeg, [
+    '-hide_banner',
+    '-nostats',
     '-nostdin',
     '-i', sfxPath,
-    '-af', 'astats=metadata=1:reset=1,showfreqs=mode=line',
+    '-vn',
+    '-af', 'aspectralstats=win_size=2048:measure=flux,ametadata=mode=print:file=-',
     '-f', 'null', '-'
-  ]);
+  ], { timeout: FFMPEG_TIMEOUT });
 
-  // Parse spectral flux from astats
-  let maxFlux = 0;
-  let maxFluxTime = 0;
-
-  for (const line of stderr.split('\n')) {
-    const match = line.match(/lavfi\.astats\.(\d+)\.Spectral_flux=([\d.-]+)/);
-    if (match) {
-      const frame = parseInt(match[1]);
-      const flux = parseFloat(match[2]);
-      if (flux > maxFlux) {
-        maxFlux = flux;
-        maxFluxTime = frame * 0.01; // Approximate frame time
-      }
+  const frames = [];
+  let frameTime = null;
+  for (const line of String(stdout || '').split(/\r?\n/)) {
+    const timeMatch = /pts_time:([\d.]+)/.exec(line);
+    if (line.startsWith('frame:') && timeMatch) { frameTime = parseFloat(timeMatch[1]); continue; }
+    const fluxMatch = /lavfi\.aspectralstats\.\d+\.flux=(\S+)/.exec(line);
+    if (fluxMatch && frameTime !== null) {
+      const flux = Number(fluxMatch[1]);
+      if (Number.isFinite(flux)) frames.push({ time: frameTime, flux });
     }
   }
 
-  if (maxFlux > minFlux && maxFluxTime > 0) {
-    return { offset: maxFluxTime, confidence: Math.min(maxFlux / 10, 1), method: 'spectral-flux' };
+  if (frames.length < 3) return { offset: 0, confidence: 0.5, method: 'spectral-flux-none' };
+
+  const sorted = frames.map(f => f.flux).sort((a, b) => a - b);
+  const median = sorted[Math.floor(sorted.length / 2)];
+  const peak = frames.reduce((best, f) => (f.flux > best.flux ? f : best), frames[0]);
+  const ratio = median > 0 ? peak.flux / median : Infinity;
+
+  if (ratio >= minRatio && peak.time > 0) {
+    return { offset: peak.time, confidence: Math.min(ratio / (minRatio * 3), 1), method: 'spectral-flux' };
   }
 
   return { offset: 0, confidence: 0.5, method: 'spectral-flux-none' };
@@ -144,7 +87,7 @@ async function spectralFluxOnset(ffmpeg, sfxPath, minFlux = 0.1) {
 async function alignOnset(engine, videoPath, sfxPath, eventTime, videoHasAudio = true, videoDuration) {
   const tolerance = 0.05; // 50ms tolerance
 
-  // Method 1: Cross-correlation (if video has audio)
+  // Method 1: Cross-correlation (hiện luôn null vì filter không tồn tại; giữ thứ tự để dễ hiện thực lại)
   if (videoHasAudio) {
     try {
       const result = await crossCorrelationOnset(engine.ffmpeg, videoPath, sfxPath, eventTime, videoDuration, tolerance);

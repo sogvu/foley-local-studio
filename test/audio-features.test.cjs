@@ -51,10 +51,9 @@ test('audio-features: extractAudioFeatures returns expected feature structure', 
     assert.ok(features, 'Features object should exist');
     assert.ok(typeof features.spectralCentroid === 'number', 'spectralCentroid should be a number');
     assert.ok(typeof features.rms === 'number', 'rms should be a number');
-    assert.ok(typeof features.zcr === 'number', 'zcr should be a number');
+    assert.strictEqual(features.zcr, null, 'zcr is not measured yet and must stay null');
     assert.ok(typeof features.spectralFlux === 'number', 'spectralFlux should be a number');
-    assert.ok(Array.isArray(features.mfcc), 'mfcc should be an array');
-    assert.strictEqual(features.mfcc.length, 13, 'mfcc should have 13 coefficients');
+    assert.strictEqual(features.mfcc, null, 'mfcc must stay null until a real MFCC is implemented');
     assert.ok(typeof features.loudness === 'number' || features.loudness === null, 'loudness should be number or null');
     assert.ok(typeof features.truePeak === 'number' || features.truePeak === null, 'truePeak should be number or null');
     assert.ok(typeof features.lra === 'number' || features.lra === null, 'lra should be number or null');
@@ -113,17 +112,33 @@ test('audio-features: cacheDir returns correct path', () => {
   assert.ok(dir.endsWith(path.join('cache', 'audio-features')), 'Cache dir should end with cache/audio-features');
 });
 
-test('audio-features: computeMFCCApprox returns 13-dim vector', () => {
+test('audio-features: version v2 marks the measured feature set', () => {
   const audioFeatures = require('../src/audio-features.cjs');
-  // Access internal function via module (it's not exported, test via extractAudioFeatures instead)
+  assert.strictEqual(audioFeatures.AUDIO_FEATURES_VERSION, 'v2');
+});
 
-  const features = {
-    spectralCentroid: 2000,
-    rms: -20,
-    zcr: 0.1,
-    spectralFlux: 50
-  };
+test('audio-features: parseSpectralMetadata averages finite centroid and flux values', () => {
+  const { parseSpectralMetadata } = require('../src/audio-features.cjs');
+  const stdout = [
+    'frame:0    pts:0       pts_time:0',
+    'lavfi.aspectralstats.1.centroid=1000',
+    'lavfi.aspectralstats.1.flux=0.2',
+    'frame:1    pts:1024    pts_time:0.02',
+    'lavfi.aspectralstats.1.centroid=3000',
+    'lavfi.aspectralstats.1.flux=nan',
+    ''
+  ].join('\n');
+  const result = parseSpectralMetadata(stdout);
+  assert.strictEqual(result.spectralCentroid, 2000);
+  assert.strictEqual(result.spectralFlux, 0.2);
+});
 
-  // The function is internal, but we can test the module exports work
-  assert.ok(audioFeatures.AUDIO_FEATURES_VERSION === 'v1');
+test('audio-features: parseAstatsOverall reads overall RMS and peak in dB', () => {
+  const { parseAstatsOverall } = require('../src/audio-features.cjs');
+  const stderr = [
+    '[Parsed_astats_0 @ 0x1] Overall',
+    '[Parsed_astats_0 @ 0x1] Peak level dB: -18.621234',
+    '[Parsed_astats_0 @ 0x1] RMS level dB: -31.250338'
+  ].join('\n');
+  assert.deepStrictEqual(parseAstatsOverall(stderr), { rms: -31.250338, peakDb: -18.621234 });
 });

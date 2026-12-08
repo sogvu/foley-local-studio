@@ -1,10 +1,13 @@
 'use strict';
-const fs = require('node:fs/promises');
-const path = require('node:path');
 const crypto = require('node:crypto');
-const { runFFmpeg, cosineSimilarity, atomicJson, ensureCacheDir: sharedEnsureCacheDir, loadCache, saveCache } = require('./utils.cjs');
+const path = require('node:path');
+const { runFFmpeg, cosineSimilarity, ensureCacheDir: sharedEnsureCacheDir, loadCache, saveCache } = require('./utils.cjs');
+const { measureLoudness } = require('./loudness.cjs');
 
-const AUDIO_FEATURES_VERSION = 'v1';
+// v2: đặc tính đo bằng aspectralstats (centroid, flux), astats (RMS/Peak dB) và ebur128 (LUFS, TP, LRA).
+// MFCC v1 là placeholder không phải MFCC thật nên đã bỏ; cache v1 bị bỏ qua, file cũ vẫn giữ nguyên.
+const AUDIO_FEATURES_VERSION = 'v2';
+const SPECTRAL_WINDOW = 2048;
 
 function cacheKey(assetPath, assetSize, assetMtime, version = AUDIO_FEATURES_VERSION) {
   return crypto.createHash('sha256').update(JSON.stringify([version, assetPath, assetSize, assetMtime])).digest('hex');
@@ -34,107 +37,60 @@ async function saveCachedFeatures(dataDir, assetPath, assetSize, assetMtime, fea
   await saveCache(file, { version: AUDIO_FEATURES_VERSION, features });
 }
 
-async function extractAudioFeatures(ffmpeg, filePath, timeout = 30000) {
-  const args = [
-    '-v', 'error',
-    '-nostdin',
-    '-i', filePath,
-    '-af', 'astats=metadata=1:reset=1,ebur128=metadata=1',
-    '-f', 'null', '-'
-  ];
-  const { stderr } = await runFFmpeg(ffmpeg, args, timeout);
-
-  const features = {
-    spectralCentroid: null,
-    rms: null,
-    zcr: null,
-    spectralFlux: null,
-    mfcc: null,
-    loudness: null,
-    truePeak: null,
-    lra: null
-  };
-
-  // Parse astats output for spectral centroid, RMS, ZCR, spectral flux
-  const astatsLines = stderr.split('\n').filter(line => line.includes('lavfi.astats'));
-  for (const line of astatsLines) {
-    if (line.includes('Overall')) continue;
-    const match = line.match(/lavfi\.astats\.(\w+)=([\d.-]+)/);
-    if (match) {
-      const [, key, value] = match;
-      const num = parseFloat(value);
-      if (!isNaN(num)) {
-        switch (key) {
-          case 'Peak_level':
-          case 'RMS_level':
-            features.rms = num;
-            break;
-          case 'Zero_crossings':
-            features.zcr = num;
-            break;
-          case 'Spectral_centroid':
-            features.spectralCentroid = num;
-            break;
-          case 'Spectral_flux':
-            features.spectralFlux = num;
-            break;
-        }
-      }
-    }
-  }
-
-  // Parse ebur128 output for loudness, true peak, LRA
-  const eburLines = stderr.split('\n').filter(line => line.includes('lavfi.ebur128'));
-  for (const line of eburLines) {
-    const match = line.match(/lavfi\.ebur128\.(\w+)=([\d.-]+)/);
-    if (match) {
-      const [, key, value] = match;
-      const num = parseFloat(value);
-      if (!isNaN(num)) {
-        switch (key) {
-          case 'I':
-            features.loudness = num;
-            break;
-          case 'TP':
-            features.truePeak = num;
-            break;
-          case 'LRA':
-            features.lra = num;
-            break;
-        }
-      }
-    }
-  }
-
-  // Extract MFCC using showfreqs + a simpler approach
-  // FFmpeg doesn't have native MFCC, so we approximate with spectral features
-  // For now, return a basic 13-dim vector based on available spectral data
-  // A proper MFCC would need external tool or more complex processing
-  features.mfcc = computeMFCCApprox(features);
-
-  return features;
+function mean(values) {
+  const finite = values.filter(Number.isFinite);
+  return finite.length ? finite.reduce((sum, v) => sum + v, 0) / finite.length : null;
 }
 
-function computeMFCCApprox(features) {
-  // Simple approximation: use available spectral features to create a 13-dim vector
-  // This is a placeholder - real MFCC needs DCT of mel-frequency log powers
-  const centroid = features.spectralCentroid || 0;
-  const flux = features.spectralFlux || 0;
-  const rms = features.rms || 0;
-  const zcr = features.zcr || 0;
-
-  // Normalize and create a basic feature vector
-  // In production, this should use proper MFCC extraction
-  const mfcc = new Array(13).fill(0);
-  mfcc[0] = Math.log1p(centroid / 1000); // 0th coefficient ~ energy
-  mfcc[1] = Math.log1p(flux);
-  mfcc[2] = Math.log1p(rms * 1000);
-  mfcc[3] = Math.log1p(zcr);
-  // Fill remaining with spectral derivatives approximations
-  for (let i = 4; i < 13; i++) {
-    mfcc[i] = (centroid / 10000) * Math.sin(i * 0.5) + (flux / 100) * Math.cos(i * 0.3);
+// aspectralstats in mỗi frame qua ametadata (ra stdout): lavfi.aspectralstats.<kênh>.<chỉ số>=<giá trị>
+function parseSpectralMetadata(stdout) {
+  const centroid = [], flux = [];
+  for (const line of String(stdout || '').split(/\r?\n/)) {
+    const match = /lavfi\.aspectralstats\.\d+\.(centroid|flux)=(\S+)/.exec(line);
+    if (!match) continue;
+    const value = Number(match[2]);
+    if (!Number.isFinite(value)) continue;
+    (match[1] === 'centroid' ? centroid : flux).push(value);
   }
-  return mfcc;
+  return { spectralCentroid: mean(centroid), spectralFlux: mean(flux) };
+}
+
+// Phần "Overall" của astats in ra stderr ở cuối luồng, dạng "[Parsed_astats_0 @ ...] RMS level dB: -24.08"
+function parseAstatsOverall(stderr) {
+  const text = String(stderr || '');
+  const readDb = (label) => {
+    const match = new RegExp(`${label}:\\s*(\\S+)`).exec(text);
+    const value = match ? Number(match[1]) : NaN;
+    return Number.isFinite(value) ? value : null;
+  };
+  return { rms: readDb('RMS level dB'), peakDb: readDb('Peak level dB') };
+}
+
+async function extractAudioFeatures(ffmpeg, filePath, timeout = 30000) {
+  const { stdout, stderr } = await runFFmpeg(ffmpeg, [
+    '-hide_banner',
+    '-nostats',
+    '-nostdin',
+    '-i', filePath,
+    '-vn',
+    '-af', `astats=measure_perchannel=none:measure_overall=all,aspectralstats=win_size=${SPECTRAL_WINDOW}:measure=centroid+flux,ametadata=mode=print:file=-`,
+    '-f', 'null', '-'
+  ], { timeout });
+
+  const spectral = parseSpectralMetadata(stdout);
+  const levels = parseAstatsOverall(stderr);
+  const loudness = await measureLoudness(ffmpeg, filePath, timeout);
+
+  return {
+    spectralCentroid: spectral.spectralCentroid, // Hz, trung bình các frame
+    rms: levels.rms,                              // RMS level dB (overall)
+    zcr: null,                                    // Chưa đo: chế độ tổng hợp của astats không cung cấp
+    spectralFlux: spectral.spectralFlux,          // Trung bình flux theo frame
+    mfcc: null,                                   // Chưa có MFCC thật; không dùng vector thay thế
+    loudness: loudness.integrated,                // LUFS tích hợp
+    truePeak: loudness.truePeak,                  // dBFS
+    lra: loudness.lra                             // LU
+  };
 }
 
 function mfccSimilarity(a, b) {
@@ -173,6 +129,8 @@ async function batchAudioFeatures(engine, assets, onProgress) {
 
 module.exports = {
   AUDIO_FEATURES_VERSION,
+  parseSpectralMetadata,
+  parseAstatsOverall,
   extractAudioFeatures,
   getAudioFeatures,
   batchAudioFeatures,

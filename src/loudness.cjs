@@ -1,51 +1,39 @@
 'use strict';
-const fs = require('node:fs/promises');
 const path = require('node:path');
-const crypto = require('node:crypto');
-const { runFFmpeg } = require('./utils.cjs');
+const { runFFmpeg, withTempDir } = require('./utils.cjs');
+
+// Đọc phần Summary do filter ebur128 in ra khi kết thúc (mức log mặc định, không dùng -v error).
+// Trả về null cho từng trường không đọc được thay vì ném lỗi, để gọi lại vẫn an toàn.
+function parseEbur128Summary(stderr) {
+  const text = String(stderr || '');
+  const pick = (re) => {
+    const match = re.exec(text);
+    if (!match) return null;
+    const value = Number(match[1]);
+    return Number.isFinite(value) ? value : null;
+  };
+  return {
+    integrated: pick(/Integrated loudness:[\s\S]*?\bI:\s+(\S+)\s+LUFS/),
+    threshold: pick(/Integrated loudness:[\s\S]*?Threshold:\s+(\S+)\s+LUFS/),
+    lra: pick(/Loudness range:[\s\S]*?LRA:\s+(\S+)\s+LU/),
+    truePeak: pick(/True peak:[\s\S]*?Peak:\s+(\S+)\s+dBFS/)
+  };
+}
 
 async function measureLoudness(ffmpeg, filePath, timeout = 30000) {
   const { stderr } = await runFFmpeg(ffmpeg, [
-    '-v', 'error',
+    '-hide_banner',
+    '-nostats',
     '-nostdin',
     '-i', filePath,
-    '-af', 'ebur128=metadata=1',
+    '-af', 'ebur128=peak=true',
     '-f', 'null', '-'
-  ], timeout);
+  ], { timeout });
 
-  const result = {
-    integrated: null,    // I (Integrated loudness)
-    truePeak: null,      // TP (True Peak)
-    lra: null,           // LRA (Loudness Range)
-    threshold: null,     // Threshold
-    target: -23          // Default target
+  return {
+    ...parseEbur128Summary(stderr),
+    target: -23 // Mức mục tiêu mặc định
   };
-
-  for (const line of stderr.split('\n')) {
-    const match = line.match(/lavfi\.ebur128\.(\w+)=([\d.-]+)/);
-    if (match) {
-      const [, key, value] = match;
-      const num = parseFloat(value);
-      if (!isNaN(num)) {
-        switch (key) {
-          case 'I':
-            result.integrated = num;
-            break;
-          case 'TP':
-            result.truePeak = num;
-            break;
-          case 'LRA':
-            result.lra = num;
-            break;
-          case 'Threshold':
-            result.threshold = num;
-            break;
-        }
-      }
-    }
-  }
-
-  return result;
 }
 
 async function normalizeLoudness(ffmpeg, inputPath, outputPath, options = {}) {
@@ -73,7 +61,7 @@ async function normalizeLoudness(ffmpeg, inputPath, outputPath, options = {}) {
       '-y', outputPath
     ];
 
-    await runFFmpeg(ffmpeg, args, 60000);
+    await runFFmpeg(ffmpeg, args, { timeout: 60000 });
 
     // Verify result
     const verified = await measureLoudness(ffmpeg, outputPath);
@@ -91,7 +79,7 @@ async function normalizeLoudness(ffmpeg, inputPath, outputPath, options = {}) {
       '-y', outputPath
     ];
 
-    await runFFmpeg(ffmpeg, args, 60000);
+    await runFFmpeg(ffmpeg, args, { timeout: 60000 });
     return await measureLoudness(ffmpeg, outputPath);
   }
 }
@@ -110,9 +98,9 @@ function computeEventGain(videoSegmentLoudness, sfxLoudness, targetLoudness = -2
 }
 
 async function measureSegmentLoudness(ffmpeg, videoPath, startTime, duration, timeout = 30000) {
-  const segmentFile = path.join(path.dirname(videoPath), `segment-${crypto.randomUUID()}.wav`);
-
-  try {
+  // File WAV tạm được tạo trong thư mục tạm của hệ thống và xóa sau khi đo.
+  return withTempDir('foley-segment-', async (dir) => {
+    const segmentFile = path.join(dir, 'segment.wav');
     await runFFmpeg(ffmpeg, [
       '-v', 'error',
       '-nostdin',
@@ -124,12 +112,10 @@ async function measureSegmentLoudness(ffmpeg, videoPath, startTime, duration, ti
       '-ar', '48000',
       '-c:a', 'pcm_s24le',
       '-y', segmentFile
-    ]);
+    ], { timeout });
 
-    return await measureLoudness(ffmpeg, segmentFile);
-  } finally {
-    await fs.rm(segmentFile, { force: true }).catch(() => {});
-  }
+    return measureLoudness(ffmpeg, segmentFile, timeout);
+  });
 }
 
 async function processMixLoudness(engine, inputPath, outputPath, options = {}) {
@@ -151,11 +137,12 @@ async function processMixLoudness(engine, inputPath, outputPath, options = {}) {
     '-y', outputPath
   ];
 
-  await runFFmpeg(engine.ffmpeg, args, 120000);
+  await runFFmpeg(engine.ffmpeg, args, { timeout: 120000 });
   return await measureLoudness(engine.ffmpeg, outputPath);
 }
 
 module.exports = {
+  parseEbur128Summary,
   measureLoudness,
   normalizeLoudness,
   computeEventGain,

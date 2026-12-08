@@ -4,7 +4,7 @@ const ai=require('../src/ai.cjs'),auto=require('../src/autosound.cjs'),{PreviewC
 async function fixture(t){
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),'foley-full-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
   const sound=path.join(dir,'impact.wav');await fs.writeFile(sound,'fixture');
-  const engine={dataDir:dir,ffmpeg:'fake-ffmpeg',library:[{id:'hit',name:'impact.wav',relative:'impact.wav',path:sound,duration:2,size:7,mtimeMs:1}],cancelled:false,progress:()=>{},run:async(_binary,args)=>{await fs.writeFile(args.at(-1),'synthetic-media-fixture');return{};}};
+  const engine={dataDir:dir,ffmpeg:'fake-ffmpeg',library:[{id:'hit',name:'impact.wav',relative:'impact.wav',path:sound,duration:2,size:7,mtimeMs:1}],cancelled:false,progress:()=>{},run:async(_binary,args)=>{if(args.at(-1)!=='-')await fs.writeFile(args.at(-1),'synthetic-media-fixture');return{};}};
   const video={key:'full-clip',path:path.join(dir,'video.mp4'),cache:dir,duration:360.25};
   return {dir,engine,video};
 }

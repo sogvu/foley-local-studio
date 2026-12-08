@@ -4,7 +4,7 @@ const ai=require('../src/ai.cjs');
 async function fixture(t){
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'foley-event-cache-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
  const video={cache:dir,key:'source-fixture',path:'fixture.mp4',duration:24,fps:4},options={model:'qwen3-vl:2b-instruct'};
- const engine={dataDir:dir,ffmpeg:'mock',progress(){},run:async(_bin,args)=>{const jpeg=Buffer.alloc(120);jpeg.writeUInt16BE(0xffd8);await fs.writeFile(args.at(-1),jpeg);return {};}};
+ const engine={dataDir:dir,ffmpeg:'mock',progress(){},run:async(_bin,args)=>{const jpeg=Buffer.alloc(120);jpeg.writeUInt16BE(0xffd8);if(args.at(-1)!=='-')await fs.writeFile(args.at(-1),jpeg);return {};}};
  return {dir,video,options,engine};
 }
 const event=(extra={})=>({time:1,query:'wooden footstep',layer:'foley',reason:'A foot contacts the floor',confidence:.9,kind:'contact',visibleCause:true,...extra});

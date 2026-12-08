@@ -4,9 +4,10 @@ const {cacheKey}=require('./utils.cjs');
 const vision=require('./ai.cjs'),{searchLibrary,validateEvents}=require('./core.cjs'),{atomicJson}=require('./settings.cjs'),{EpidemicClient}=require('./epidemic.cjs');
 const {natural,compatible}=require('./sfx-policy.cjs');
 const {semanticSearch,naturalFilter,embedAssets}=require('./embedding-search.cjs');
-const {getAudioFeatures,cosineSimilarity:audioCosineSimilarity}=require('./audio-features.cjs');
-const VERSION='local-epidemic-natural-v2';
-const AUDIO_FEATURES_VERSION='v1';
+const VERSION='local-epidemic-natural-v3';
+// Đặc tính âm chưa đưa vào chọn SFX: không tính cho toàn kho khi phân tích (tránh hàng nghìn tiến trình FFmpeg).
+// Khi cần lại, tính lazy cho ứng viên của từng mốc, có giới hạn đồng thời và dùng cache theo phiên bản.
+const AUDIO_FEATURES_VERSION=require('./audio-features.cjs').AUDIO_FEATURES_VERSION;
 
 function limits(options){const source=options.sfxSource||'combined',maxSearches=options.maxSearches??10,maxDownloads=options.maxDownloads??5;if(!['local','epidemic','combined'].includes(source)||![maxSearches,maxDownloads].every(n=>Number.isInteger(n)&&n>=1&&n<=1000))throw Error('Nguồn và giới hạn Epidemic không hợp lệ.');return {source,maxSearches,maxDownloads};}
 
@@ -39,22 +40,6 @@ async function buildJobsAsync(events,library,options={}){
       } catch (e) {
         // Semantic search failed, continue with fuzzy search only
       }
-    }
-
-    // Dedupe by acoustic similarity (MFCC cosine >0.95)
-    if (candidates.length > 1) {
-      const unique = [];
-      for (const c of candidates) {
-        let isDup = false;
-        for (const u of unique) {
-          if (c.audioFeatures && u.audioFeatures) {
-            const sim = audioCosineSimilarity(c.audioFeatures.mfcc, u.audioFeatures.mfcc);
-            if (sim > 0.95) { isDup = true; break; }
-          }
-        }
-        if (!isDup) unique.push(c);
-      }
-      candidates = unique;
     }
 
     return {event, candidates: candidates.slice(0, 10)};
@@ -94,14 +79,6 @@ async function analyze(engine,video,options,signal,dependencies={}){
  const budget=limits(options);await plan(engine,video,options);
  const analyzed=await (dependencies.vision||vision).analyze(engine,video,{...options,provider:'ollama'},signal,dependencies);
 
- // Pre-compute audio features for all library assets (for acoustic deduping)
- const libraryWithFeatures = await Promise.all(engine.library.map(async asset => {
-   if (!asset.audioFeatures) {
-     try { asset.audioFeatures = await getAudioFeatures(engine, asset); } catch { asset.audioFeatures = null; }
-   }
-   return asset;
- }));
-
  const events=[],unmatched=[],assets=[],usage={...analyzed.usage,requests:0,searches:0,downloads:0,reused:0};let partial=analyzed.partial,warning=analyzed.warning||'',client;
  try{
   for(const event of analyzed.events){
@@ -123,12 +100,12 @@ async function analyze(engine,video,options,signal,dependencies={}){
    }
    let chosen=null,asset;
    if(budget.source!=='epidemic'){
-     const jobResults = await buildJobsAsync([event],libraryWithFeatures,{engine,signal,fetcher:dependencies.fetcher});
+     const jobResults = await buildJobsAsync([event],engine.library,{engine,signal,fetcher:dependencies.fetcher});
      const candidates=jobResults[0].candidates;
      chosen=await choose(event,candidates,options,signal,dependencies.fetcher);
      usage.localCalls+=(candidates.length?1:0);asset=chosen?.asset;}
    else {
-     const epidLib = libraryWithFeatures.filter(a=>a.source==='epidemic');
+     const epidLib = engine.library.filter(a=>a.source==='epidemic');
      const jobResults = await buildJobsAsync([event],epidLib,{engine,signal,fetcher:dependencies.fetcher});
      const candidates=jobResults[0].candidates;
      chosen=await choose(event,candidates,options,signal,dependencies.fetcher);

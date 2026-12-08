@@ -1,5 +1,6 @@
 'use strict';
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
@@ -25,8 +26,14 @@ function cacheKey(...parts) {
 
 async function atomicJson(filePath, data) {
   const temp = `${filePath}.${crypto.randomUUID()}.tmp`;
-  await fs.writeFile(temp, JSON.stringify(data, null, 2));
-  await fs.rename(temp, filePath);
+  try {
+    await fs.writeFile(temp, JSON.stringify(data, null, 2));
+    await fs.rename(temp, filePath);
+  } catch (error) {
+    // Lỗi ghi hoặc đổi tên không được để lại file tạm; file đích cũ vẫn giữ nguyên.
+    await fs.rm(temp, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 function stripCodeFences(text) {
@@ -35,7 +42,13 @@ function stripCodeFences(text) {
     .replace(/\s*```\s*$/, '');
 }
 
-async function runFFmpeg(ffmpegPath, args, { timeout = 0, onLine } = {}) {
+async function runFFmpeg(ffmpegPath, args, options = {}) {
+  // Chỉ nhận object { timeout, onLine }. Truyền số (ví dụ 30000) trước đây bị bỏ qua lặng lẽ:
+  // destructuring một số không có thuộc tính timeout nên tiến trình không bao giờ có deadline.
+  if (options === null || typeof options !== 'object') {
+    throw new TypeError('runFFmpeg: tham số thứ ba phải là object, ví dụ { timeout: 30000 }.');
+  }
+  const { timeout = 0, onLine } = options;
   return new Promise((resolve, reject) => {
     const child = spawn(ffmpegPath, args, { windowsHide: true, shell: false });
     let stdout = '', stderr = '', pending = '';
@@ -53,6 +66,16 @@ async function runFFmpeg(ffmpegPath, args, { timeout = 0, onLine } = {}) {
   });
 }
 
+// Thư mục tạm nằm ngoài thư mục media nguồn (video/SFX có thể chỉ đọc hoặc nằm trên ổ mạng).
+async function withTempDir(prefix, fn) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), prefix));
+  try {
+    return await fn(dir);
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 function cosineSimilarity(a, b) {
   if (!a || !b || a.length !== b.length) return 0;
   let dot = 0, na = 0, nb = 0;
@@ -61,8 +84,9 @@ function cosineSimilarity(a, b) {
   return dot / (Math.sqrt(na) * Math.sqrt(nb));
 }
 
+// Mọi cache phân tích nằm dưới dataDir/cache/<subdir>, khớp layout đã phát hành ở 512bd1a.
 function ensureCacheDir(dataDir, subdir = CACHE_DIR_NAME) {
-  const dir = path.join(dataDir, subdir);
+  const dir = path.join(dataDir, 'cache', subdir);
   return fs.mkdir(dir, { recursive: true }).then(() => dir);
 }
 
@@ -76,5 +100,5 @@ async function saveCache(filePath, data) {
 
 module.exports = {
   normalize, pathKey, id, cacheKey, atomicJson, stripCodeFences,
-  runFFmpeg, cosineSimilarity, ensureCacheDir, loadCache, saveCache, CACHE_DIR_NAME
+  runFFmpeg, withTempDir, cosineSimilarity, ensureCacheDir, loadCache, saveCache, CACHE_DIR_NAME
 };

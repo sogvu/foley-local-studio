@@ -56,14 +56,14 @@ test('parseEvents accepts expanded contact verb whitelist',()=>{
  }
 });
 test('HTTP failures do not retry and partial local inference is cacheable',async t=>{
- const dir=await fixture(t),video={cache:dir,key:'v',duration:24,path:'test'},engine={dataDir:dir,ffmpeg:'mock',cancelled:false,progress(){},run:async(_bin,args)=>{await fs.writeFile(args.at(-1),'fake-image');return{};}};
+ const dir=await fixture(t),video={cache:dir,key:'v',duration:24,path:'test'},engine={dataDir:dir,ffmpeg:'mock',cancelled:false,progress(){},run:async(_bin,args)=>{if(args.at(-1)!=='-')await fs.writeFile(args.at(-1),'fake-image');return{};}};
  let calls=0;const options={model:'qwen3-vl:2b-instruct'};
  const result=await ai.analyze(engine,video,options,new AbortController().signal,{fetcher:async()=>{if(++calls===2)return new Response('{}',{status:503});return Response.json({message:{content:'{"events":[]}'}});}});
  assert.equal(result.partial,true);assert.equal(calls,2);assert.equal((await ai.plan(video,options)).segments.filter(s=>s.cached!==null).length,1);assert.equal(result.usage.requests,0);
 });
 
 test('media sampling clamps to final frame and regenerates invalid image cache',async t=>{
- const dir=await fixture(t),seen=[],engine={ffmpeg:'mock',run:async(_bin,args)=>{seen.push(args);const bytes=Buffer.alloc(120);bytes.writeUInt16BE(0xffd8);await fs.writeFile(args.at(-1),bytes);return{};}};
+ const dir=await fixture(t),seen=[],engine={ffmpeg:'mock',run:async(_bin,args)=>{seen.push(args);const bytes=Buffer.alloc(120);bytes.writeUInt16BE(0xffd8);if(args.at(-1)!=='-')await fs.writeFile(args.at(-1),bytes);return{};}};
  const segment={start:360,duration:.25,key:'last'},video={cache:dir,duration:360.25,fps:4,path:'fixture'};
  await fs.writeFile(path.join(dir,'local-frame-360000.jpg'),'');
  const media=await ai.prepareMedia(engine,video,segment);assert.equal(media.images.length,1);assert.ok(seen.filter(a=>a.includes('-ss')).every(a=>Number(a[a.indexOf('-ss')+1])<=360));assert.ok(seen.every(a=>a.includes('yuvj420p')));

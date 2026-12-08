@@ -81,9 +81,9 @@ async function testAudioFeatures(assets) {
   for (const asset of assets) {
     try {
       const features = await audioFeatures.getAudioFeatures(engine, asset);
-      console.log(`${asset.name}: centroid=${features.spectralCentroid?.toFixed(1)}, rms=${features.rms?.toFixed(2)}, zcr=${features.zcr?.toFixed(2)}, flux=${features.spectralFlux?.toFixed(2)}, mfcc[13]=${features.mfcc?.length}, loudness=${features.loudness?.toFixed(1)}`);
+      console.log(`${asset.name}: centroid=${features.spectralCentroid?.toFixed(1)}, rms=${features.rms?.toFixed(2)}, flux=${features.spectralFlux?.toFixed(4)}, loudness=${features.loudness?.toFixed(1)}`);
       assert.ok(features.spectralCentroid !== null, 'centroid should exist');
-      assert.ok(features.mfcc.length === 13, 'mfcc should have 13 coeffs');
+      assert.strictEqual(features.mfcc, null, 'mfcc is not implemented; it must stay null, not a placeholder');
     } catch (e) {
       console.error(`  ERROR ${asset.name}: ${e.message}`);
       throw e;
