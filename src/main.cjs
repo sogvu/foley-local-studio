@@ -12,6 +12,8 @@ const autoSound = require('./autosound.cjs');
 const { EpidemicClient } = require('./epidemic.cjs');
 const { PreviewCache } = require('./preview.cjs');
 const { serveMedia } = require('./media-protocol.cjs');
+const { indexLibraryEmbeddings } = require('./embedding-search.cjs');
+const { natural } = require('./sfx-policy.cjs');
 const dataDir = process.env.FOLEY_DATA_DIR || (process.env.FOLEY_UI_SMOKE === '1' ? path.join(require('node:os').tmpdir(), 'FoleyLocalStudio-v02-ui-smoke') : path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'FoleyLocalStudio'));
 app.setPath('userData', path.join(dataDir, 'runtime'));
 app.setPath('crashDumps', path.join(dataDir, 'crashes'));
@@ -71,12 +73,18 @@ app.whenReady().then(async () => {
   });
   handle('video:proxy', async () => engine.job(async () => ({ url: mediaUrl(await engine.proxy(requireVideo())) })));
   handle('video:scenes', async () => engine.job(() => engine.scenes(requireVideo())));
+  // Embeddings are an optional index: only new/changed eligible files are sent to the local model, one at a time.
+  // A missing model never fails the scan; the agent then searches by file names and tags.
+  const libraryEmbeddings = async () => {
+    try { const result = await indexLibraryEmbeddings(engine, { fetcher: apiFetch, eligible: natural }); engine.embeddingIndexError = ''; engine.embeddingIndexReady = engine.library; return result; }
+    catch (error) { if (engine.cancelled) throw error; engine.embeddingIndexError = error.message; return { error: 'Chưa lập được chỉ mục embedding (' + error.message.slice(0, 160) + '). Agent vẫn tìm theo tên/thẻ SFX; chạy "ollama pull nomic-embed-text" rồi bấm Cập nhật kho.' }; }
+  };
   handle('library:scan', async root => {
     idle(); if (!root) { const result = await openDialog({ title: 'Chọn thư mục SFX (chỉ đọc file nguồn)', properties: ['openDirectory'] }); if (result.canceled) return null; root = result.filePaths[0]; }
     if (typeof root !== 'string' || root.length > 2000) throw new Error('Đường dẫn thư mục không hợp lệ.');
     const resolved = path.resolve(root), known = engine.roots.find(folder => path.resolve(folder).toLowerCase() === resolved.toLowerCase());
     if (known) return { alreadySaved: true, count: engine.libraryInfo().roots.find(item => item.path === known)?.count || 0, total: engine.library.length, errors: [], roots: engine.roots };
-    return engine.job(() => engine.scan(root));
+    return engine.job(async () => ({ ...(await engine.scan(root)), embeddings: await libraryEmbeddings() }));
   });
   handle('library:refresh', async root => engine.job(async () => {
     const folders = root ? engine.roots.filter(folder => folder === root) : [...engine.roots];
@@ -86,7 +94,7 @@ app.whenReady().then(async () => {
       try { const update = await engine.scan(folder); updates.push(update); errors.push(...update.errors); }
       catch (error) { if (engine.cancelled) throw error; errors.push({ path: folder, error: error.message }); }
     }
-    return { total: engine.library.length, added: updates.reduce((n, u) => n + u.added, 0), updated: updates.reduce((n, u) => n + u.updated, 0), unchanged: updates.reduce((n, u) => n + u.unchanged, 0), removed: updates.reduce((n, u) => n + u.removed, 0), errors };
+    return { embeddings: await libraryEmbeddings(), total: engine.library.length, added: updates.reduce((n, u) => n + u.added, 0), updated: updates.reduce((n, u) => n + u.updated, 0), unchanged: updates.reduce((n, u) => n + u.unchanged, 0), removed: updates.reduce((n, u) => n + u.removed, 0), errors };
   }));
   handle('library:search', async query => searchLibrary(engine.library, String(query || '').slice(0, 500)).map(uiAsset));
   handle('library:tags', async (assetId, tags) => { idle(); return uiAsset(await engine.tags(String(assetId), tags)); });

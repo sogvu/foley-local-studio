@@ -16,7 +16,10 @@ async function loadCachedEmbedding(dataDir, text, model) {
   const dir = await ensureCacheDir(dataDir, EMBEDDING_CACHE_DIR);
   const key = embeddingCacheKey(text, model);
   const file = path.join(dir, `${key}.json`);
-  return await loadCache(file);
+  // The cache file holds {model, text, embedding, at}; callers need the vector itself.
+  const cached = await loadCache(file);
+  const vector = Array.isArray(cached) ? cached : cached?.embedding;
+  return Array.isArray(vector) && vector.length > 0 && vector.every(Number.isFinite) && (cached?.model ?? model) === model ? vector : null;
 }
 
 async function saveCachedEmbedding(dataDir, text, model, embedding) {
@@ -162,9 +165,9 @@ async function semanticSearch(query, assets, topK = 10, options = {}) {
   const scored = [];
 
   for (const asset of filteredAssets) {
-    let embedding = embeddings?.get(asset.id);
+    let embedding = embeddings?.get(asset.id) || engine?.embeddings?.get(assetEmbeddingKey(asset));
 
-    if (!embedding && engine) {
+    if (!embedding && engine && !engine.embeddings) {
       // Try to load from cache
       const cacheKey = `${asset.id}:${asset.mtimeMs}:${asset.size}`;
       embedding = await loadCachedEmbedding(engine.dataDir, cacheKey, EMBEDDING_MODEL);
@@ -202,7 +205,40 @@ async function semanticSearch(query, assets, topK = 10, options = {}) {
   }));
 }
 
+function assetEmbeddingKey(asset) { return `${asset.id}:${asset.mtimeMs}:${asset.size}`; }
+function assetEmbeddingText(asset) { return `${asset.name} ${asset.tags || ''} ${path.basename(asset.path, path.extname(asset.path))}`; }
+
+/**
+ * Incremental, sequential, cancellable embedding index for the SFX library.
+ * Uses the same cache key and text as embedAssets(), so files embedded before are never sent again;
+ * only new or changed files (id/mtime/size) call Ollama. Keeps vectors in engine.embeddings for search.
+ */
+async function indexLibraryEmbeddings(engine, { fetcher = fetch, signal, eligible = () => true } = {}) {
+  const assets = engine.library.filter(asset => asset && asset.id && eligible(asset));
+  const index = engine.embeddings instanceof Map ? engine.embeddings : new Map();
+  let embedded = 0, cached = 0;
+  for (let i = 0; i < assets.length; i++) {
+    if (engine.cancelled || signal?.aborted) throw new Error('Đã hủy lập chỉ mục embedding SFX.');
+    const asset = assets[i], key = assetEmbeddingKey(asset);
+    if (index.has(key)) { cached++; continue; }
+    let embedding = await loadCachedEmbedding(engine.dataDir, key, EMBEDDING_MODEL);
+    if (embedding) cached++;
+    else {
+      embedding = await embedQuery(assetEmbeddingText(asset), fetcher, signal);
+      await saveCachedEmbedding(engine.dataDir, key, EMBEDDING_MODEL, embedding);
+      embedded++;
+    }
+    index.set(key, embedding);
+    if (engine.progress && (i % 50 === 0 || i === assets.length - 1)) engine.progress(`Embedding SFX ${i + 1}/${assets.length}`, (i + 1) * 100 / assets.length);
+  }
+  // Publish only a complete index; a partial run keeps its cache files for the next attempt.
+  engine.embeddings = index;
+  return { total: assets.length, embedded, cached };
+}
+
 module.exports = {
+  assetEmbeddingKey,
+  indexLibraryEmbeddings,
   EMBEDDING_MODEL,
   EMBEDDING_CACHE_DIR,
   embedQuery,
