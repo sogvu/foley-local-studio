@@ -38,6 +38,14 @@ function rejectionReasons(e, segment, timestamps) {
 function recordingFetch(log) {
   return async (url, init) => {
     const started = Date.now();
+    if (!String(url).startsWith('http://127.0.0.1:11434/')) {
+      // Epidemic MCP / CDN: record only destination, status and timing. Never headers (key) or bodies.
+      let response, error = null;
+      try { response = await fetch(url, init); } catch (e) { error = e.message; }
+      const u = new URL(url); log.epidemic.push({ host: u.host, path: u.pathname, status: response?.status ?? null, ms: Date.now() - started, error });
+      if (error) throw new Error(error);
+      return response;
+    }
     let body = {}; try { body = JSON.parse(init.body); } catch {}
     const kind = String(url).includes('/api/embeddings') ? 'embed' : body.format?.properties?.activity ? 'verify' : body.messages?.some(m => m.images?.length) ? 'vision' : 'choose';
     const response = await fetch(url, init);
@@ -50,8 +58,8 @@ function recordingFetch(log) {
   };
 }
 
-async function runClip(engine, file, { model }) {
-  const log = { calls: [], embedCalls: 0, embedMs: 0, progress: [], segment: -1 };
+async function runClip(engine, file, { model, sfxSource = 'local', key, maxSearches = 10, maxDownloads = 5 }) {
+  const log = { calls: [], epidemic: [], embedCalls: 0, embedMs: 0, progress: [], segment: -1 };
   const t0 = Date.now();
   engine.onProgress = p => { if (p.message.startsWith('AI local: xem')) log.segment++; log.progress.push({ ms: Date.now() - t0, message: p.message }); };
   const video = await engine.video(file);
@@ -60,7 +68,7 @@ async function runClip(engine, file, { model }) {
   const tAnalyze = Date.now();
   let result, error = null;
   try {
-    result = await autosound.analyze(engine, video, { sfxSource: 'local', model, useCache: false }, new AbortController().signal, { fetcher: recordingFetch(log) });
+    result = await autosound.analyze(engine, video, { sfxSource, maxSearches, maxDownloads, model, useCache: false }, new AbortController().signal, { fetcher: recordingFetch(log), key });
   } catch (e) { error = e.message; }
   const totalMs = Date.now() - tAnalyze;
   const segStarts = log.progress.filter(x => x.message.startsWith('AI local: xem')).map(x => x.ms);
@@ -89,7 +97,8 @@ async function runClip(engine, file, { model }) {
     probeAndThumbsMs: tVideo, preSegmentMs: segStarts.length ? segStarts[0] - (tAnalyze - t0) : null, totalAnalyzeMs: totalMs,
     segments, error,
     detected: result?.detected ?? null, matched: result?.matched ?? null, partial: result?.partial ?? null, warning: result?.warning || null,
-    placed: (result?.events || []).map(e => ({ time: e.time, frame: e.frame, query: e.query, sfx: e.name, relative: engine.library.find(a => a.id === e.sfxId)?.relative, trimIn: e.trimIn, duration: e.duration, gainDb: e.gainDb, fadeMs: e.fadeMs, selectionConfidence: e.selectionConfidence, approved: e.approved })),
+    epidemicRequests: log.epidemic,
+    placed: (result?.events || []).map(e => ({ time: e.time, frame: e.frame, query: e.query, check: e.verificationStatus, checkNote: e.verification, source: e.source, sfx: e.name, relative: engine.library.find(a => a.id === e.sfxId)?.relative, trimIn: e.trimIn, duration: e.duration, gainDb: e.gainDb, fadeMs: e.fadeMs, selectionConfidence: e.selectionConfidence, approved: e.approved })),
     unmatched: result?.unmatched || [],
     chooseCalls: log.calls.filter(c => c.kind === 'choose').map(c => ({ ms: c.ms, content: c.content, promptExcerpt: c.promptExcerpt })),
     embedCalls: log.embedCalls, embedMs: log.embedMs,
@@ -101,8 +110,19 @@ async function runClip(engine, file, { model }) {
 async function main() {
   const dataDir = path.resolve(option('--data', '')), out = path.resolve(option('--out', '')), sfx = option('--sfx', ''), model = option('--model', 'qwen3-vl:2b-instruct');
   const clips = positional();
-  if (!option('--data') || !option('--out') || !sfx || !clips.length) { console.error('Dùng: node scripts/real-run.cjs --data DIR --out DIR --sfx DIR [--model TÊN] [--export] <video>...'); process.exit(64); }
+  if (!option('--data') || !option('--out') || !sfx || !clips.length) { console.error('Dùng: node scripts/real-run.cjs --data DIR --out DIR --sfx DIR [--model TÊN] [--source local|combined] [--max-searches N] [--max-downloads N] [--export] <video>...'); process.exit(64); }
   await fs.mkdir(out, { recursive: true });
+  // One search/download budget for the whole run, not per clip.
+  const sfxSource = option('--source', 'local'); let searchesLeft = Number(option('--max-searches', '10')), downloadsLeft = Number(option('--max-downloads', '5')), key;
+  if (!['local', 'combined', 'epidemic'].includes(sfxSource) || ![searchesLeft, downloadsLeft].every(n => Number.isInteger(n) && n >= 0 && n <= 50)) { console.error('Nguồn hoặc giới hạn không hợp lệ.'); process.exit(64); }
+  if (sfxSource !== 'local') {
+    // The Epidemic key is decrypted only through the app's own Settings + Electron safeStorage, from --data.
+    if (!process.versions.electron) { console.error('Nguồn Epidemic cần chạy bằng Electron (dùng safeStorage để giải mã key).'); process.exit(64); }
+    const { app, safeStorage } = require('electron'), { Settings, windowsProtection } = require('../src/settings.cjs');
+    app.setPath('userData', path.join(dataDir, 'runtime')); await app.whenReady();
+    const settings = new Settings(dataDir, windowsProtection(safeStorage)); await settings.init();
+    try { key = await settings.getKey('epidemic'); } catch (e) { console.error('Không dùng được key Epidemic: ' + e.message); process.exit(3); }
+  }
   const engine = new Engine({ dataDir, ...binaries, onProgress: () => {} });
   await engine.init();
   let lastPrint = 0;
@@ -119,7 +139,10 @@ async function main() {
   for (const clip of clips) {
     console.log(`\nClip: ${path.basename(clip)}`);
     try {
-      const r = await runClip(engine, clip, { model });
+      const source = sfxSource !== 'local' && searchesLeft > 0 && downloadsLeft > 0 ? sfxSource : 'local';
+      const r = await runClip(engine, clip, { model, sfxSource: source, key, maxSearches: Math.max(1, searchesLeft), maxDownloads: Math.max(1, downloadsLeft) });
+      searchesLeft -= r.usage?.searches || 0; downloadsLeft -= r.usage?.downloads || 0;
+      if (downloadsLeft <= 0) downloadsLeft = 0;
       console.log(`  ${r.duration.toFixed(2)} s, ${r.segments.length} đoạn, phát hiện ${r.detected}, gắn ${r.matched}${r.error ? ', lỗi: ' + r.error : ''}`);
       results.push(r);
     } catch (e) { console.error(`  Lỗi: ${e.message}`); results.push({ file: path.basename(clip), error: e.message }); }
@@ -134,8 +157,8 @@ async function main() {
       console.log(`\nĐã xuất ${best.file}: ${engineExport.output}`);
     }
   }
-  const report = { generatedAt: new Date().toISOString(), model, sfxSource: 'local', scan: scanReport, clips: results.map(({ _video, _events, ...r }) => r), exported };
+  const report = { generatedAt: new Date().toISOString(), model, sfxSource, budgetLeft: { searches: searchesLeft, downloads: downloadsLeft }, scan: scanReport, clips: results.map(({ _video, _events, ...r }) => r), exported };
   await fs.writeFile(path.join(out, 'real-run-report.json'), JSON.stringify(report, null, 2));
   console.log(`\nBáo cáo: ${path.join(out, 'real-run-report.json')}`);
 }
-main().catch(e => { console.error(e.stack || e.message); process.exitCode = 1; });
+main().catch(e => { console.error(e.stack || e.message); process.exitCode = 1; }).finally(() => { if (process.versions.electron) require('electron').app.exit(process.exitCode || 0); });
