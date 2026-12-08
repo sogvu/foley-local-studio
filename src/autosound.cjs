@@ -1,17 +1,74 @@
 'use strict';
-const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
+const fs=require('node:fs/promises'),path=require('node:path');
+const {cacheKey}=require('./utils.cjs');
 const vision=require('./ai.cjs'),{searchLibrary,validateEvents}=require('./core.cjs'),{atomicJson}=require('./settings.cjs'),{EpidemicClient}=require('./epidemic.cjs');
 const {natural,compatible}=require('./sfx-policy.cjs');
+const {semanticSearch,naturalFilter,embedAssets}=require('./embedding-search.cjs');
+const {getAudioFeatures,cosineSimilarity:audioCosineSimilarity}=require('./audio-features.cjs');
 const VERSION='local-epidemic-natural-v2';
+const AUDIO_FEATURES_VERSION='v1';
+
 function limits(options){const source=options.sfxSource||'combined',maxSearches=options.maxSearches??10,maxDownloads=options.maxDownloads??5;if(!['local','epidemic','combined'].includes(source)||![maxSearches,maxDownloads].every(n=>Number.isInteger(n)&&n>=1&&n<=1000))throw Error('Nguồn và giới hạn Epidemic không hợp lệ.');return {source,maxSearches,maxDownloads};}
-function buildJobs(events,library){return events.map(event=>({event,candidates:searchLibrary(library.filter(asset=>compatible(event,asset)),event.query,6).filter(a=>a.score>=4)}));}
+
+function buildJobs(events,library){
+  // Synchronous version for backward compatibility - returns fuzzy search only
+  return events.map(event=>{
+    const candidates = searchLibrary(library.filter(asset=>compatible(event,asset)),event.query,6).filter(a=>a.score>=4);
+    return {event, candidates: candidates.slice(0, 10)};
+  });
+}
+
+async function buildJobsAsync(events,library,options={}){
+  const {useSemanticSearch=true,engine,signal,fetcher}=options;
+  return Promise.all(events.map(async event=>{
+    // Start with local library candidates
+    let candidates = searchLibrary(library.filter(asset=>compatible(event,asset)),event.query,6).filter(a=>a.score>=4);
+
+    // Add semantic search results if enabled
+    if (useSemanticSearch && engine) {
+      try {
+        const semanticResults = await semanticSearch(event.query, library.filter(a=>compatible(event,a)), 10, {engine, signal, fetcher});
+        const semanticCandidates = semanticResults
+          .filter(r => r.score > 0.5)
+          .map(r => r.asset);
+        // Dedupe by ID
+        const seen = new Set(candidates.map(c=>c.id));
+        for (const c of semanticCandidates) {
+          if (!seen.has(c.id)) { candidates.push(c); seen.add(c.id); }
+        }
+      } catch (e) {
+        // Semantic search failed, continue with fuzzy search only
+      }
+    }
+
+    // Dedupe by acoustic similarity (MFCC cosine >0.95)
+    if (candidates.length > 1) {
+      const unique = [];
+      for (const c of candidates) {
+        let isDup = false;
+        for (const u of unique) {
+          if (c.audioFeatures && u.audioFeatures) {
+            const sim = audioCosineSimilarity(c.audioFeatures.mfcc, u.audioFeatures.mfcc);
+            if (sim > 0.95) { isDup = true; break; }
+          }
+        }
+        if (!isDup) unique.push(c);
+      }
+      candidates = unique;
+    }
+
+    return {event, candidates: candidates.slice(0, 10)};
+  }));
+}
+
 function publicJobs(jobs){return jobs.map(j=>({eventId:j.event.id,query:j.event.query,action:j.event.reason,candidates:j.candidates.map(a=>({assetId:a.id,name:a.name,tags:a.tags||'',duration:a.duration}))}));}
 function cacheFile(video, options, event, library) {
-  const signature = JSON.stringify([VERSION, vision.PROMPT_VERSION, video.key, options.model, options.sfxSource || 'combined',
+  const libSig = library.map(a => [a.id, a.path, a.name, a.relative, a.duration, a.size, a.mtimeMs, a.tags, a.source, a.epidemicId])
+    .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  const hash = cacheKey(VERSION, vision.PROMPT_VERSION, video.key, options.model, options.sfxSource || 'combined',
     [event.id, event.time, event.query, event.reason, event.layer, event.kind, event.visibleCause, event.confidence],
-    library.map(a => [a.id, a.path, a.name, a.relative, a.duration, a.size, a.mtimeMs, a.tags, a.source, a.epidemicId])
-      .sort((a, b) => String(a[0]).localeCompare(String(b[0])))]);
-  return path.join(video.cache, 'agent-selection', crypto.createHash('sha256').update(signature).digest('hex') + '.json');
+    libSig);
+  return path.join(video.cache, 'agent-selection', hash + '.json');
 }
 function restoreChoice(raw, event, video, library, source) {
   const asset = library.find(a => a.id === raw?.sfxId);
@@ -36,6 +93,15 @@ async function align(engine,asset,chosen,video,event){const duration=Math.min(ch
 async function analyze(engine,video,options,signal,dependencies={}){
  const budget=limits(options);await plan(engine,video,options);
  const analyzed=await (dependencies.vision||vision).analyze(engine,video,{...options,provider:'ollama'},signal,dependencies);
+
+ // Pre-compute audio features for all library assets (for acoustic deduping)
+ const libraryWithFeatures = await Promise.all(engine.library.map(async asset => {
+   if (!asset.audioFeatures) {
+     try { asset.audioFeatures = await getAudioFeatures(engine, asset); } catch { asset.audioFeatures = null; }
+   }
+   return asset;
+ }));
+
  const events=[],unmatched=[],assets=[],usage={...analyzed.usage,requests:0,searches:0,downloads:0,reused:0};let partial=analyzed.partial,warning=analyzed.warning||'',client;
  try{
   for(const event of analyzed.events){
@@ -56,8 +122,17 @@ async function analyze(engine,video,options,signal,dependencies={}){
      } catch {}
    }
    let chosen=null,asset;
-   if(budget.source!=='epidemic'){const candidates=buildJobs([event],engine.library)[0].candidates;chosen=await choose(event,candidates,options,signal,dependencies.fetcher);usage.localCalls+=(candidates.length?1:0);asset=chosen?.asset;}
-   else {const candidates=buildJobs([event],engine.library.filter(a=>a.source==='epidemic'))[0].candidates;chosen=await choose(event,candidates,options,signal,dependencies.fetcher);usage.localCalls+=(candidates.length?1:0);asset=chosen?.asset;}
+   if(budget.source!=='epidemic'){
+     const jobResults = await buildJobsAsync([event],libraryWithFeatures,{engine,signal,fetcher:dependencies.fetcher});
+     const candidates=jobResults[0].candidates;
+     chosen=await choose(event,candidates,options,signal,dependencies.fetcher);
+     usage.localCalls+=(candidates.length?1:0);asset=chosen?.asset;}
+   else {
+     const epidLib = libraryWithFeatures.filter(a=>a.source==='epidemic');
+     const jobResults = await buildJobsAsync([event],epidLib,{engine,signal,fetcher:dependencies.fetcher});
+     const candidates=jobResults[0].candidates;
+     chosen=await choose(event,candidates,options,signal,dependencies.fetcher);
+     usage.localCalls+=(candidates.length?1:0);asset=chosen?.asset;}
    if(!chosen&&budget.source!=='local'){
     if(usage.searches>=budget.maxSearches){unmatched.push({id:event.id,time:event.time,query:event.query,reason:'Đạt giới hạn tìm Epidemic; chưa xét thêm.'});partial=true;continue;}
     if(!dependencies.key)throw Error('Chưa có key Epidemic. Mở cài đặt để nhập.');
@@ -77,4 +152,4 @@ async function analyze(engine,video,options,signal,dependencies={}){
  await vision.saveUsage(engine,{provider:'ollama',source:budget.source,...usage,partial}).catch(()=>{});
  return {events,assets:[...new Map(assets.map(a=>[a.id,a])).values()],unmatched,detected:analyzed.events.length,matched:events.length,usage,partial,warning,provider:'ollama',model:options.model,note:'AI xem hình trên máy; Epidemic chỉ nhận mô tả âm. Lựa chọn dựa trên hình/metadata và căn onset, chưa phải nghe duyệt chất lượng.'};
 }
-module.exports={limits,natural,buildJobs,publicJobs,cacheFile,initialSilence,choose,align,plan,analyze};
+module.exports={limits,natural,buildJobs,buildJobsAsync,publicJobs,cacheFile,initialSilence,choose,align,plan,analyze,VERSION,AUDIO_FEATURES_VERSION};
