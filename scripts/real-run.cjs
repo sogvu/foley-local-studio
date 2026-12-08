@@ -10,8 +10,6 @@ const autosound = require('../src/autosound.cjs');
 const vision = require('../src/ai.cjs');
 const binaries = require('../src/binaries.cjs').paths();
 
-const CONTACT_ACTION_SOURCE = /footsteps?|impact|hit|thud|tap|splash|rustl|crunch|snap|scrap|drag|click|clack|slam|knock|squeak|creak|flap|roll|rattl|scratch|slap|bang|thump|clunk|bump|pat|grind|crush|pop|clang|ding/i;
-
 function option(name, fallback) {
   const i = process.argv.indexOf(name);
   return i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : fallback;
@@ -25,44 +23,37 @@ function positional() {
   return out;
 }
 
-// Explain why the existing validContactEvent would reject a raw entry. Mirrors its checks, for reporting only.
-function rejectionReasons(e, duration) {
+// Explain why the live contract rejects a raw detection entry (reporting only; the filter itself is ai.parseEvents).
+function rejectionReasons(e, segment, timestamps) {
   if (!e || typeof e !== 'object') return ['not an object'];
+  if (vision.parseEvents(JSON.stringify({ events: [e] }), segment, timestamps).length) return [];
   const r = [];
-  if (typeof e.time !== 'number' || !Number.isFinite(e.time) || e.time < 0 || e.time >= duration) r.push(`time ${e.time} outside 0..${duration}`);
-  if (e.kind !== 'contact') r.push(`kind=${e.kind}`);
-  if (e.visibleCause !== true) r.push(`visibleCause=${e.visibleCause}`);
+  if (!Number.isInteger(e.frame) || e.frame < 1 || e.frame > timestamps.length) r.push(`frame ${e.frame} not cited/invalid`);
   if (typeof e.confidence !== 'number' || !(e.confidence >= 0.8 && e.confidence <= 1)) r.push(`confidence ${e.confidence} < 0.8`);
-  if (typeof e.query !== 'string' || !e.query.trim()) r.push('empty query');
-  else {
-    if (!CONTACT_ACTION_SOURCE.test(e.query)) r.push('query has no contact-action word');
-    if (/\b(?:boing\w*|bonk\w*|cartoon\w*|memes?|whoosh\w*|swish\w*|chirp\w*|bark\w*|meow\w*|vocal\w*|speech|laugh\w*|ambien\w*|atmospher\w*|wind)\b/i.test(e.query)) r.push('query has non-contact sound word');
-    if (/^(?:no|not|without)\b|\b(?:no sound|no contact|silent(?:ly)?)\b/i.test(e.query)) r.push('negated query');
-    if (/specific English|short visible evidence|description of a natural|return JSON|example query/i.test(e.query)) r.push('echoed instructions');
-  }
-  if (!r.length && !vision.validContactEvent(e, duration)) r.push('rejected by validContactEvent (word-boundary contact regex)');
-  return r;
+  const probe = { time: 0, kind: 'contact', visibleCause: true, confidence: 0.9, query: e.query, action: e.action };
+  if (!vision.validContactEvent(probe, 1)) r.push('not a sound-making contact action (generic hold/pet/look, no contact verb, or non-contact sound)');
+  return r.length ? r : ['rejected by contact contract'];
 }
 
 function recordingFetch(log) {
   return async (url, init) => {
     const started = Date.now();
     let body = {}; try { body = JSON.parse(init.body); } catch {}
-    const kind = String(url).includes('/api/embeddings') ? 'embed' : body.messages?.some(m => m.images?.length) ? 'vision' : 'choose';
+    const kind = String(url).includes('/api/embeddings') ? 'embed' : body.format?.properties?.activity ? 'verify' : body.messages?.some(m => m.images?.length) ? 'vision' : 'choose';
     const response = await fetch(url, init);
     if (kind === 'embed') { log.embedCalls++; log.embedMs += Date.now() - started; return response; }
     const text = await response.clone().text();
-    let content = null; try { content = JSON.parse(text).message?.content ?? null; } catch {}
+    let content = null, promptTokens = null; try { const json = JSON.parse(text); content = json.message?.content ?? null; promptTokens = json.prompt_eval_count ?? null; } catch {}
     const prompt = body.messages?.[0]?.content || '';
-    log.calls.push({ kind, ms: Date.now() - started, status: response.status, content, promptExcerpt: kind === 'choose' ? prompt.slice(prompt.indexOf('DATA_JSON')) .slice(0, 1500) : undefined });
+    log.calls.push({ kind, segment: log.segment, ms: Date.now() - started, status: response.status, promptTokens, content, promptExcerpt: kind === 'choose' ? prompt.slice(prompt.indexOf('DATA_JSON')).slice(0, 1500) : kind === 'verify' ? prompt.slice(0, 400) : undefined });
     return response;
   };
 }
 
-async function runClip(engine, file, { model, out }) {
-  const log = { calls: [], embedCalls: 0, embedMs: 0, progress: [] };
+async function runClip(engine, file, { model }) {
+  const log = { calls: [], embedCalls: 0, embedMs: 0, progress: [], segment: -1 };
   const t0 = Date.now();
-  engine.onProgress = p => log.progress.push({ ms: Date.now() - t0, message: p.message });
+  engine.onProgress = p => { if (p.message.startsWith('AI local: xem')) log.segment++; log.progress.push({ ms: Date.now() - t0, message: p.message }); };
   const video = await engine.video(file);
   const tVideo = Date.now() - t0;
   const p = await vision.plan(video, { model, useCache: false });
@@ -72,34 +63,33 @@ async function runClip(engine, file, { model, out }) {
     result = await autosound.analyze(engine, video, { sfxSource: 'local', model, useCache: false }, new AbortController().signal, { fetcher: recordingFetch(log) });
   } catch (e) { error = e.message; }
   const totalMs = Date.now() - tAnalyze;
-
-  // Segment timing: from the "AI local: xem" progress line to the end of that segment's vision call.
-  const segStarts = log.progress.filter(x => x.message.startsWith('AI local: xem')).map(x => x.ms + t0);
-  const visionCalls = log.calls.filter(c => c.kind === 'vision');
-  const segments = p.segments.map((s, i) => {
-    const call = visionCalls[i];
-    let raw = null, parseError = null;
-    if (call) { try { raw = JSON.parse(call.content); } catch (e) { parseError = 'JSON: ' + e.message; } }
-    const entries = Array.isArray(raw?.events) ? raw.events : [];
-    const evaluated = entries.map(e => {
-      const reasons = rejectionReasons(e, s.duration);
-      return { relTime: e?.time, absTime: typeof e?.time === 'number' ? Number((s.start + e.time).toFixed(3)) : null, query: e?.query, reason: e?.reason, confidence: e?.confidence, kind: e?.kind, visibleCause: e?.visibleCause, accepted: reasons.length === 0, rejectedBecause: reasons };
-    });
-    return { index: i, start: s.start, duration: s.duration, visionCallMs: call?.ms ?? null, rawContent: call?.content ?? null, parseError, events: evaluated };
-  });
-  // Wall time per segment = gap between consecutive "AI local: xem" progress lines (last one ends at first choose/finish).
+  const segStarts = log.progress.filter(x => x.message.startsWith('AI local: xem')).map(x => x.ms);
   const firstAfter = log.progress.find(x => x.message.startsWith('Agent local'));
-  for (let i = 0; i < segments.length; i++) {
-    const a = segStarts[i], b = segStarts[i + 1] ?? (firstAfter ? firstAfter.ms + t0 : tAnalyze + totalMs);
-    segments[i].wallMs = a ? b - a : null;
-  }
-  const firstSeg = segStarts[0];
+  const segments = p.segments.map((s, i) => {
+    const fps = Number(String(video.fps || 30).split('/')[0]) || 30, n = Math.max(1, Math.min(p.frames, Math.round(s.duration * fps)));
+    const timestamps = Array.from({ length: n }, (_, k) => Number(((k + 0.5) * s.duration / n).toFixed(3)));
+    const detection = log.calls.find(c => c.kind === 'vision' && c.segment === i), verifies = log.calls.filter(c => c.kind === 'verify' && c.segment === i);
+    let raw = null, parseError = null;
+    if (detection) { try { raw = JSON.parse(detection.content); } catch (e) { parseError = 'JSON: ' + e.message; } }
+    let v = 0;
+    const events = (Array.isArray(raw?.events) ? raw.events : []).map(e => {
+      const reasons = rejectionReasons(e, s, timestamps), passed = reasons.length === 0;
+      let verification = null;
+      if (passed && v < verifies.length) { verification = { ...vision.parseVerification(verifies[v].content), ms: verifies[v].ms }; v++; }
+      const time = Number.isInteger(e?.frame) && e.frame >= 1 && e.frame <= n ? Number((s.start + timestamps[e.frame - 1]).toFixed(3)) : null;
+      return { frame: e?.frame, absTime: time, subject: e?.subject, action: e?.action, surface: e?.surface, query: e?.query, evidence: e?.evidence, confidence: e?.confidence,
+        passedFilter: passed, filterRejectedBecause: reasons, verification, kept: passed && verification?.answer === 'yes' };
+    });
+    const a = segStarts[i], b = segStarts[i + 1] ?? (firstAfter ? firstAfter.ms : totalMs + (tAnalyze - t0));
+    return { index: i, start: s.start, duration: s.duration, frames: n, wallMs: a != null ? b - a : null, detectionMs: detection?.ms ?? null, detectionPromptTokens: detection?.promptTokens ?? null,
+      verifyMs: verifies.map(c => c.ms), rawContent: detection?.content ?? null, parseError, events };
+  });
   return {
     file: path.basename(file), duration: video.duration, fps: video.fps, size: `${video.width}x${video.height}`, hasAudio: video.hasAudio,
-    probeAndThumbsMs: tVideo, preSegmentMs: firstSeg ? firstSeg - tAnalyze : null, totalAnalyzeMs: totalMs,
+    probeAndThumbsMs: tVideo, preSegmentMs: segStarts.length ? segStarts[0] - (tAnalyze - t0) : null, totalAnalyzeMs: totalMs,
     segments, error,
     detected: result?.detected ?? null, matched: result?.matched ?? null, partial: result?.partial ?? null, warning: result?.warning || null,
-    placed: (result?.events || []).map(e => ({ time: e.time, query: e.query, sfx: e.name, relative: engine.library.find(a => a.id === e.sfxId)?.relative, trimIn: e.trimIn, duration: e.duration, gainDb: e.gainDb, selectionConfidence: e.selectionConfidence, approved: e.approved })),
+    placed: (result?.events || []).map(e => ({ time: e.time, frame: e.frame, query: e.query, sfx: e.name, relative: engine.library.find(a => a.id === e.sfxId)?.relative, trimIn: e.trimIn, duration: e.duration, gainDb: e.gainDb, fadeMs: e.fadeMs, selectionConfidence: e.selectionConfidence, approved: e.approved })),
     unmatched: result?.unmatched || [],
     chooseCalls: log.calls.filter(c => c.kind === 'choose').map(c => ({ ms: c.ms, content: c.content, promptExcerpt: c.promptExcerpt })),
     embedCalls: log.embedCalls, embedMs: log.embedMs,
@@ -121,12 +111,15 @@ async function main() {
   const scan = await engine.scan(sfx);
   const scanReport = { ms: Date.now() - tScan, count: scan.count, added: scan.added, updated: scan.updated, unchanged: scan.unchanged, errors: scan.errors.length, errorSamples: scan.errors.slice(0, 5) };
   console.log(`Kho SFX: ${scan.count} file (${scan.added} mới, ${scan.unchanged} giữ nguyên, ${scan.errors.length} lỗi) trong ${(scanReport.ms / 1000).toFixed(1)} s`);
+  const tEmbed = Date.now(), embedding = await autosound.ensureEmbeddings(engine, undefined, fetch);
+  scanReport.embeddings = { ms: Date.now() - tEmbed, ...(embedding || {}), error: engine.embeddingIndexError || null };
+  console.log(`Embedding: ${JSON.stringify(scanReport.embeddings)}`);
 
   const results = [];
   for (const clip of clips) {
     console.log(`\nClip: ${path.basename(clip)}`);
     try {
-      const r = await runClip(engine, clip, { model, out });
+      const r = await runClip(engine, clip, { model });
       console.log(`  ${r.duration.toFixed(2)} s, ${r.segments.length} đoạn, phát hiện ${r.detected}, gắn ${r.matched}${r.error ? ', lỗi: ' + r.error : ''}`);
       results.push(r);
     } catch (e) { console.error(`  Lỗi: ${e.message}`); results.push({ file: path.basename(clip), error: e.message }); }
