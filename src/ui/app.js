@@ -463,6 +463,21 @@ window.foleyLiveAudioSmoke = async payload => {
   return {ok:!errors.length,errors,rmsOn,rmsOff,gainRatio,seekDiagnostic,originalAudioPreserved:true,physicalSpeakerListeningVerified:false,checks:['live SFX signal','original comparison while playing','mid-cue resume','pause and seek cancel old voices','playback speed sync','gain and trim edits without export','delete stops live cue','missing source is visible','unapproved cue stays unapproved','full clip selection','per-run budget keeps saved settings']};
 };
 
+// Premiere panel bridge: the main process names a clip; the Editor still reviews before anything goes back.
+window.foleyBridgeState=()=>({videoPath:state.video?.path||null,events:state.events.map(e=>({id:e.id,sfxId:e.sfxId,time:e.time,trimIn:e.trimIn,duration:e.duration,gainDb:e.gainDb,fadeMs:e.fadeMs,layer:e.layer,query:e.query,approved:e.approved===true}))});
+window.foley.onBridge(async message=>{
+ if(message?.action!=='open')return;
+ if(state.busy){toast('Premiere vừa gửi clip, nhưng app đang xử lý tác vụ khác. Chờ xong rồi bấm lại trong panel.');return;}
+ if(!canReplace())return;
+ await task('Đang mở clip từ Premiere…',async()=>{
+  const video=await api('bridge:video');setVideo(video);dirty();
+  if(Number.isFinite(message.start))$('#autoStart').value=String(Math.min(message.start,video.duration));
+  if(Number.isFinite(message.end))$('#autoEnd').value=String(Math.min(message.end,video.duration));
+  setPage('library',false);$('#status').textContent='Đã mở clip từ Premiere: '+video.name;
+ });
+ await updateAutoPlan();
+ if(message.run){if(!$('#autoSound').disabled)$('#autoSound').click();else toast('Đã mở clip từ Premiere nhưng chưa chạy được Agent: '+$('#autoPlan').textContent+' '+$('#autoLibrary').textContent);}
+});
 window.foleyShowPage=page=>setPage(page,false);
 window.foleyWorkflowLayout=()=>{const page=$('.workflow-page:not([hidden])'),host=$('.page-host');return {page:state.page,width:innerWidth,height:innerHeight,visiblePages:document.querySelectorAll('.workflow-page:not([hidden])').length,horizontalOverflow:document.documentElement.scrollWidth>innerWidth||host.scrollWidth>host.clientWidth+1||page.scrollWidth>page.clientWidth+1};};
 movePanel('previewPanel', 'videoPreviewMount');

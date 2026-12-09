@@ -14,12 +14,13 @@ const { PreviewCache } = require('./preview.cjs');
 const { serveMedia } = require('./media-protocol.cjs');
 const { indexLibraryEmbeddings } = require('./embedding-search.cjs');
 const { natural } = require('./sfx-policy.cjs');
+const { startBridge } = require('./premiere-bridge.cjs');
 const dataDir = process.env.FOLEY_DATA_DIR || (process.env.FOLEY_UI_SMOKE === '1' ? path.join(require('node:os').tmpdir(), 'FoleyLocalStudio-v02-ui-smoke') : path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'FoleyLocalStudio'));
 app.setPath('userData', path.join(dataDir, 'runtime'));
 app.setPath('crashDumps', path.join(dataDir, 'crashes'));
 protocol.registerSchemesAsPrivileged([{ scheme: 'foley-media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 let previewCache, previewWorker;
-let window, engine, settings, currentVideo = null, visionAbort = null, unsaved = false;
+let window, engine, settings, currentVideo = null, visionAbort = null, unsaved = false, bridge = null, bridgeVideo = null;
 const media = new Map();
 const html = pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href;
 async function openDialog(options) {
@@ -71,6 +72,8 @@ app.whenReady().then(async () => {
     idle(); const result = await openDialog({ title: 'Chọn video', properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'avi', 'webm', 'm4v', 'mts', 'm2ts'] }] });
     if (result.canceled) return null; return engine.job(() => loadVideo(result.filePaths[0]));
   });
+  // The Premiere panel names a file through the local bridge; the renderer may load only that pending file.
+  handle('bridge:video', async () => { idle(); const file = bridgeVideo; bridgeVideo = null; if (!file) throw new Error('Không có clip nào đang chờ từ Premiere.'); return engine.job(() => loadVideo(file)); });
   handle('video:proxy', async () => engine.job(async () => ({ url: mediaUrl(await engine.proxy(requireVideo())) })));
   handle('video:scenes', async () => engine.job(() => engine.scenes(requireVideo())));
   // Embeddings are an optional index: only new/changed eligible files are sent to the local model, one at a time.
@@ -210,6 +213,24 @@ app.whenReady().then(async () => {
     }
   });
   await window.loadFile(path.join(__dirname, 'ui', 'index.html'));
+  const bridgeHandlers = {
+    status: () => ({ app: 'Foley Local Studio', version: app.getVersion(), busy: engine.busy, video: currentVideo ? { name: currentVideo.name, path: currentVideo.path, duration: currentVideo.duration } : null }),
+    open: async input => {
+      if (engine.busy) throw Object.assign(new Error('Foley Local Studio đang xử lý tác vụ khác. Chờ xong hoặc bấm Hủy tác vụ trong app rồi thử lại.'), { status: 409 });
+      bridgeVideo = input.path; window.webContents.send('bridge', { action: 'open', start: input.start, end: input.end, run: input.run });
+      if (window.isMinimized()) window.restore(); window.show(); window.focus(); return { accepted: true };
+    },
+    cues: async () => {
+      if (engine.busy) throw Object.assign(new Error('Foley Local Studio đang xử lý tác vụ khác. Chờ xong rồi thử lại.'), { status: 409 });
+      const view = await window.webContents.executeJavaScript('window.foleyBridgeState()', true);
+      if (!currentVideo || view.videoPath !== currentVideo.path) throw Object.assign(new Error('Chưa mở video trong Foley Local Studio.'), { status: 409 });
+      const withSound = view.events.filter(e => e.sfxId), approved = withSound.filter(e => e.approved);
+      if (!approved.length) throw Object.assign(new Error(withSound.length ? `Có ${withSound.length} mốc chưa duyệt. Nghe và tích Đã duyệt trong Foley trước khi đưa vào timeline.` : 'Chưa có mốc nào có âm. Chạy Agent hoặc chọn SFX trong Foley trước.'), { status: 409 });
+      const rendered = await engine.job(() => engine.renderCues(currentVideo, approved, path.join(dataDir, 'premiere')));
+      return { video: { name: currentVideo.name, path: currentVideo.path, duration: currentVideo.duration }, cues: rendered.cues, output: rendered.output, skippedUnapproved: withSound.length - approved.length, skippedNoSound: view.events.length - withSound.length };
+    }
+  };
+  bridge = await startBridge({ dataDir, port: process.env.FOLEY_UI_SMOKE === '1' ? 0 : undefined, handlers: bridgeHandlers }).catch(error => { console.error('Premiere bridge:', error.message); return null; });
   if (process.env.FOLEY_UI_SMOKE === '1') {
     const smokeDir = path.join(dataDir, 'ui-smoke'); await fs.mkdir(smokeDir, { recursive: true });
     await new Promise(resolve => setTimeout(resolve, 1000));
@@ -236,6 +257,23 @@ app.whenReady().then(async () => {
     state.walkthrough=await window.webContents.executeJavaScript('window.foleyWalkthrough()',true);
     for(const stem of state.walkthrough.stems){const p=await engine.probe(stem);if(p.channels!==2||p.sampleRate!==48000||p.audioCodec!=='pcm_s24le'){state.walkthrough.ok=false;state.walkthrough.errors.push('Stem format '+path.basename(stem));}}
     state.ok=state.ok&&state.walkthrough.ok&&!state.walkthrough.unexplained.length;
+    console.log('UI smoke: premiere bridge');
+    state.bridge=await (async()=>{const errors=[],check=(ok,m)=>{if(!ok)errors.push(m);};
+      if(!bridge)return {ok:false,errors:['bridge not started']};
+      const call=async(method,url,body,token=bridge.token)=>{const r=await fetch(`http://127.0.0.1:${bridge.port}${url}`,{method,headers:{'X-Foley-Token':token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});return {status:r.status,json:await r.json()};};
+      check((await call('GET','/status',null,'wrong')).status===401,'token required');
+      const demoVideo=path.join(dataDir,'demo','Video-demo-6-giay.mp4');
+      await window.webContents.executeJavaScript('state.events=[];state.dirty=false;renderEvents();dirty(false);true');
+      const opened=await call('POST','/open',{path:demoVideo,start:0,end:6,run:true});check(opened.status===200,'open accepted '+JSON.stringify(opened.json));
+      const until=async(test,label)=>{const end=Date.now()+60000;while(!(await test())){if(Date.now()>end)throw Error('bridge smoke timeout '+label);await new Promise(r=>setTimeout(r,100));}};
+      await until(async()=>(await window.webContents.executeJavaScript('!state.busy&&state.video?.path&&state.events.length>0')),'agent cues');
+      const pending=await call('POST','/cues',{});check(pending.status===409&&/chưa duyệt/.test(pending.json.error),'unapproved cues are not sent to Premiere');
+      await window.webContents.executeJavaScript('state.events.forEach(e=>{if(e.sfxId)e.approved=true});renderEvents();true');
+      const cues=await call('POST','/cues',{});check(cues.status===200&&cues.json.value.cues.length>0,'approved cues rendered '+JSON.stringify(cues.json).slice(0,200));
+      for(const cue of cues.json.value?.cues||[]){const p=await engine.probe(cue.file);check(p.channels===2&&p.sampleRate===48000&&p.audioCodec==='pcm_s24le','cue wav format');}
+      await window.webContents.executeJavaScript('state.events.forEach(e=>e.approved=false);dirty(false);true');
+      return {ok:!errors.length,errors,cues:cues.json.value?.cues?.length||0};})().catch(e=>({ok:false,errors:[e.message]}));
+    state.ok=state.ok&&state.bridge.ok;
     await new Promise(resolve => setTimeout(resolve, 400));
     await window.webContents.executeJavaScript('document.querySelector("#openAnalysis").click()');
     await new Promise(resolve => setTimeout(resolve, 200));
@@ -290,4 +328,4 @@ app.whenReady().then(async () => {
   if (process.env.FOLEY_UI_SMOKE === '1') { const smokeDir = path.join(dataDir, 'ui-smoke'); await fs.mkdir(smokeDir, { recursive: true }); await fs.writeFile(path.join(smokeDir, 'result.json'), JSON.stringify({ ok: false, error: error.message }, null, 2)); app.exit(1); return; }
   await dialog.showMessageBox({ type: 'error', title: 'Foley Local Studio', message: error.message }); app.quit();
 });
-app.on('window-all-closed', () => { previewCache?.invalidate(); engine?.cancel(); visionAbort?.abort(); app.quit(); });
+app.on('window-all-closed', () => { bridge?.close().catch(() => {}); previewCache?.invalidate(); engine?.cancel(); visionAbort?.abort(); app.quit(); });
