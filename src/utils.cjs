@@ -24,11 +24,23 @@ function cacheKey(...parts) {
   return crypto.createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 }
 
+// Windows refuses to replace a file for a moment while another process (antivirus, indexer, a reader)
+// has it open: EPERM/EACCES/EBUSY. Retry the local rename briefly; this is not a network retry.
+async function replaceFile(temp, target, tries = 6) {
+  for (let attempt = 1; ; attempt++) {
+    try { return await fs.rename(temp, target); }
+    catch (error) {
+      if (attempt >= tries || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 15 * attempt));
+    }
+  }
+}
+
 async function atomicJson(filePath, data) {
   const temp = `${filePath}.${crypto.randomUUID()}.tmp`;
   try {
     await fs.writeFile(temp, JSON.stringify(data, null, 2));
-    await fs.rename(temp, filePath);
+    await replaceFile(temp, filePath);
   } catch (error) {
     // Lỗi ghi hoặc đổi tên không được để lại file tạm; file đích cũ vẫn giữ nguyên.
     await fs.rm(temp, { force: true }).catch(() => {});
@@ -99,6 +111,7 @@ async function saveCache(filePath, data) {
 }
 
 module.exports = {
+  replaceFile,
   normalize, pathKey, id, cacheKey, atomicJson, stripCodeFences,
   runFFmpeg, withTempDir, cosineSimilarity, ensureCacheDir, loadCache, saveCache, CACHE_DIR_NAME
 };
