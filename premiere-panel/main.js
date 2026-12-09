@@ -12,12 +12,23 @@ let lastClip = null;   // { start, inPoint, outPoint, path, name } of the clip s
 function status(message, kind = '') { $('status').textContent = message; $('status').className = 'status ' + kind; }
 function setConnection(text, kind) { $('connection').textContent = text; $('connection').className = 'pill ' + kind; }
 
+// Several ways to reach %LOCALAPPDATA%: UXP builds differ in which fs path forms they accept.
 async function readBridgeFile() {
-  const candidates = [os.homedir() + '/AppData/Local/FoleyLocalStudio/premiere-bridge.json'];
-  for (const file of candidates) {
-    try { const raw = await fs.readFile(file, { encoding: 'utf-8' }); return JSON.parse(raw); } catch (e) { /* try next */ }
+  const tried = [];
+  let home = '';
+  try { home = os.homedir(); } catch (e) { tried.push('homedir: ' + e.message); }
+  const local = home ? home.split(String.fromCharCode(92)).join('/') + '/AppData/Local/FoleyLocalStudio/premiere-bridge.json' : '';
+  const attempts = [];
+  if (local) {
+    attempts.push(['fs', () => fs.readFile(local, { encoding: 'utf-8' })]);
+    attempts.push(['fs file:', () => fs.readFile('file:/' + local, { encoding: 'utf-8' })]);
+    attempts.push(['uxp storage', async () => { const lfs = require('uxp').storage.localFileSystem; const entry = await lfs.getEntryWithUrl('file:/' + local); return entry.read(); }]);
   }
-  throw new Error('Chưa thấy Foley Local Studio đang chạy. Mở Foley Local Studio trước, rồi bấm Kết nối lại.');
+  for (const [label, read] of attempts) {
+    try { const raw = await read(); return JSON.parse(String(raw)); } catch (e) { tried.push(label + ': ' + (e && e.message || e)); }
+  }
+  console.error('[Foley] không đọc được mã kết nối:', tried.join(' | '));
+  throw new Error('Chưa đọc được mã kết nối của Foley Local Studio. Kiểm tra app đã mở, rồi bấm Kết nối lại. Chi tiết: ' + tried.join(' | '));
 }
 
 async function call(method, route, body) {
@@ -26,7 +37,7 @@ async function call(method, route, body) {
   try {
     response = await fetch(connection.url + route, { method, headers: { 'X-Foley-Token': connection.token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
   } catch (e) {
-    connection = null; setConnection('Mất kết nối', 'bad');
+    console.error('[Foley] fetch lỗi:', connection.url + route, e && e.message); connection = null; setConnection('Mất kết nối', 'bad');
     throw new Error('Không kết nối được Foley Local Studio trên máy này. Kiểm tra app đã mở chưa, rồi bấm Kết nối lại. (' + e.message + ')');
   }
   const data = await response.json();
@@ -128,4 +139,4 @@ async function placeCues() {
 $('send').addEventListener('click', sendClip);
 $('place').addEventListener('click', placeCues);
 $('reconnect').addEventListener('click', () => { connection = null; connect().then(() => status('Đã kết nối với Foley Local Studio.', 'success')).catch(e => { setConnection('Chưa kết nối', 'bad'); status(e.message, 'error'); }); });
-connect().catch(e => { setConnection('Chưa kết nối', 'bad'); status(e.message, 'error'); });
+connect().catch(e => { console.error('[Foley]', e.message); setConnection('Chưa kết nối', 'bad'); status(e.message, 'error'); });

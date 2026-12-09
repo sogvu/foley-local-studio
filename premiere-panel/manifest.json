@@ -2,7 +2,7 @@
   "manifestVersion": 5,
   "id": "vn.3smedia.foley-local-studio.panel",
   "name": "Foley Local Studio",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "main": "index.html",
   "host": {
     "app": "premierepro",
