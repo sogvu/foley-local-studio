@@ -43,6 +43,17 @@ test('one action reported on neighbouring frames gets one sound, not two',async 
  assert.equal(result.events.length,1);assert.equal(result.placeholders.length,0,'a duplicate is not shown as a missing sound');
  assert.ok(result.unmatched.some(u=>u.id==='e2'&&/Trùng hành động/.test(u.reason)));
 });
+test('a cue where the clip already has a clear original sound gets no added SFX and is shown with the reason',async t=>{
+ const f=await fixture(t);
+ const dependencies={key:'fake-epidemic-test-key',vision:{analyze:async()=>({events:[f.event],usage:{localCalls:1,cacheHits:0},partial:false})},
+  originalSound:async()=>({present:true,peakDb:-20,bedDb:-45}),epidemic:{search:async()=>{throw Error('no search');},download:async()=>{throw Error('no download');}},
+  fetcher:async()=>{throw Error('no model call');}};
+ const result=await auto.analyze(f.engine,{...f.video,hasAudio:true},{model:'qwen3-vl:2b-instruct',sfxSource:'local',maxSearches:1,maxDownloads:1,useCache:false},new AbortController().signal,dependencies);
+ assert.equal(result.events.length,0);assert.equal(result.placeholders.length,1);
+ assert.match(result.placeholders[0].unmatchedReason,/Âm gốc đã có/);assert.equal(result.placeholders[0].sfxId,'');
+ const off=await auto.analyze(f.engine,{...f.video,hasAudio:true},{model:'qwen3-vl:2b-instruct',sfxSource:'local',maxSearches:1,maxDownloads:1,useCache:false,respectOriginal:false},new AbortController().signal,{...dependencies,fetcher:async(_url,init)=>{const data=JSON.parse(JSON.parse(init.body).messages[0].content.split('DATA_JSON'+String.fromCharCode(10))[1]);return Response.json({message:{content:JSON.stringify({assetId:data.candidates[0].assetId,confidence:.9,trimIn:0,duration:.4,reason:'fixture'})}});}});
+ assert.equal(off.events.length,1,'the check can be turned off');
+});
 test('contact events without a match come back as unapproved "no sound yet" placeholders; one cue can be searched again',async t=>{
  const f=await fixture(t);let searches=0;
  const second={...f.event,id:'e2',time:3,query:'wooden door slam',subject:'door',action:'slam',verificationStatus:'disputed'};

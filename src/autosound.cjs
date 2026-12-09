@@ -2,6 +2,7 @@
 const fs=require('node:fs/promises'),path=require('node:path');
 const {cacheKey}=require('./utils.cjs');
 const vision=require('./ai.cjs'),{searchLibrary,validateEvents}=require('./core.cjs'),{atomicJson}=require('./settings.cjs'),{EpidemicClient}=require('./epidemic.cjs');
+const {originalSoundAt}=require('./original-audio.cjs');
 const {natural,compatible,dedupe,oneShot,ONE_SHOT_MAX_CUE_SECONDS}=require('./sfx-policy.cjs');
 const {semanticSearch,naturalFilter,embedAssets,indexLibraryEmbeddings}=require('./embedding-search.cjs');
 const VERSION='local-epidemic-natural-v4';
@@ -96,6 +97,11 @@ async function analyze(engine,video,options,signal,dependencies={}){
    const actionKey=String(event.query||'').trim().toLowerCase();
    if(!dependencies.editorChosen&&seenActions.some(seen=>seen.key===actionKey&&Math.abs(seen.time-event.time)<1.5)){unmatched.push({id:event.id,time:event.time,query:event.query,reason:'Trùng hành động vừa gắn cách dưới 1,5 giây; chỉ giữ một âm.',duplicate:true});continue;}
    seenActions.push({key:actionKey,time:event.time});
+   // Original audio is the main layer: if the clip already has a clear sound at the cue, do not cover it.
+   if(!dependencies.editorChosen&&options.respectOriginal!==false){
+    let heard=null;try{heard=await (dependencies.originalSound||originalSoundAt)(engine,video,event.time);}catch{heard=null;}
+    if(heard?.present){unmatched.push({id:event.id,time:event.time,query:event.query,original:true,reason:`Âm gốc đã có tiếng rõ tại mốc này (${heard.peakDb} dB, cao hơn nền ${(heard.peakDb-heard.bedDb).toFixed(0)} dB); không chèn thêm.`});continue;}
+   }
    if(engine.cancelled||signal.aborted)throw Error('Đã hủy tự chọn SFX.');if(events.length>=2000)throw Error('Đã đạt 2000 mốc; giữ kết quả trước đó.');
    engine.progress('Agent local: tìm âm cho '+event.query,60+events.length/Math.max(1,analyzed.events.length)*35);
    const file=cacheFile(video,options,event,engine.library);let cached;
