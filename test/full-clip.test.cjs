@@ -9,7 +9,7 @@ async function fixture(t){
   return {dir,engine,video};
 }
 test('local full clip beyond 300 seconds includes the last segment and rerun needs zero calls',async t=>{
- const f=await fixture(t),options={provider:'ollama',model:'qwen3-vl:2b-instruct',sfxSource:'local'};let calls=0;
+ const f=await fixture(t),options={provider:'ollama',model:'qwen3-vl:2b-instruct',sfxSource:'local',verifyMode:'gate'};let calls=0;
  f.engine.run=async(_bin,args)=>{if(args.at(-1)!=='-')await fs.writeFile(args.at(-1),'fixture');return {stderr:''};};
  const fetcher=async(_url,init)=>{calls++;const body=JSON.parse(init.body),m=body.messages[0];return Response.json({message:{content:JSON.stringify(body.format?.properties?.activity?{activity:'object hits, drops or slams onto a surface',evidence:'fixture'}:m.images?{events:[{frame:1,subject:'box',action:'hitting',surface:'floor',query:'impact',evidence:'fixture',confidence:.9}]}:{assetId:'hit',confidence:.9,trimIn:0,duration:.1,reason:'fixture'})}});};
  const p=await auto.plan(f.engine,f.video,options);assert.equal(p.segments,46);assert.equal(p.newRequests,0);

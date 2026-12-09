@@ -70,12 +70,12 @@ test('media sampling clamps to final frame and regenerates invalid image cache',
  const count=seen.length;await ai.prepareMedia(engine,video,segment);assert.equal(seen.length,count);
 });
 
-test('verification mode is a saved setting: gate by default, label only as an explicit choice, anything else rejected',async t=>{
+test('verification mode is a saved setting: motion by default, other modes only as an explicit choice, anything else rejected',async t=>{
  const fsp=require('node:fs/promises'),pth=require('node:path');
- const dir=await fixture(t),s=new Settings(dir,protection());await s.init();assert.equal((await s.public()).verifyMode,'gate');
- // An old settings file with the previous default 'label' (no explicit choice) moves to gate.
- await fsp.writeFile(pth.join(dir,'settings.json'),JSON.stringify({version:1,verifyMode:'label'}));const old=new Settings(dir,protection());await old.init();assert.equal(old.value.verifyMode,'gate');
- await old.save({verifyMode:'label'});const chosen=new Settings(dir,protection());await chosen.init();assert.equal(chosen.value.verifyMode,'label');
+ const dir=await fixture(t),s=new Settings(dir,protection());await s.init();assert.equal((await s.public()).verifyMode,'motion');
+ // Earlier defaults stored without an explicit choice ('label', 'gate') move to motion.
+ for(const old of ['label','gate']){await fsp.writeFile(pth.join(dir,'settings.json'),JSON.stringify({version:1,verifyMode:old}));const o=new Settings(dir,protection());await o.init();assert.equal(o.value.verifyMode,'motion');}
+ await s.save({verifyMode:'label'});const chosen=new Settings(dir,protection());await chosen.init();assert.equal(chosen.value.verifyMode,'label');
  await s.save({verifyMode:'gate'});const again=new Settings(dir,protection());await again.init();assert.equal(again.value.verifyMode,'gate');
  await assert.rejects(again.save({verifyMode:'off'}));assert.equal(again.value.verifyMode,'gate');
 });

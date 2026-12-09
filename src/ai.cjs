@@ -2,7 +2,8 @@
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const {modelName,atomicJson}=require('./settings.cjs'),{parseSuggestions}=require('./vision.cjs'),{localModels}=require('./local-runtime.cjs');
 const {stripCodeFences}=require('./utils.cjs');
-const PROMPT_VERSION='local-natural-v062-frame-verification-label';
+const PROMPT_VERSION='local-natural-v064-verify-mode-in-key';
+const {motionAt}=require('./motion.cjs');
 // Keep model output and cached analysis on the same contact-only contract.
 const CONTACT_ACTION = /\b(?:footsteps?|footfalls?|steps?|impact(?:s|ing)?|hit(?:s|ting)?|thud(?:s|ding)?|tap(?:s|ping)?|splash(?:es|ing)?|splat(?:s|ting)?|rustl(?:e|es|ing)|crunch(?:es|ing)?|snap(?:s|ping)?|scrap(?:e|es|ing)|drag(?:s|ging)?|click(?:s|ing)?|clack(?:s|ing)?|slam(?:s|ming)?|knock(?:s|ing)?|squeak(?:s|ing)?|creak(?:s|ing)?|flap(?:s|ping)?|roll(?:s|ing)?|rattl(?:e|es|ing)|scratch(?:es|ing)?|slaps?|slapping|bangs?|banging|thumps?|thumping|clunks?|clunking|bumps?|bumping|pats?|patting|grinds?|grinding|crush(?:es|ing)?|pops?|popping|clangs?|clanging|dings?|dinging|land(?:s|ed|ing)?|drop(?:s|ped|ping)?|fall(?:s|ing)?|stomp(?:s|ing)?|walk(?:s|ing)?|run(?:s|ning)?|chew(?:s|ing)?|dig(?:s|ging)?|pawing)\b/i;
 const NON_CONTACT_SOUND = /\b(?:boing\w*|bonk\w*|cartoon\w*|memes?|whoosh\w*|swish\w*|chirp\w*|bark\w*|meow\w*|vocal\w*|speech|laugh\w*|ambien\w*|atmospher\w*|wind)\b/i;
@@ -24,13 +25,13 @@ function mediaSettings(options = {}) {
 // "label" (default): keep every detected contact and attach the frame check as a label for the Editor.
 // "gate": keep only candidates the frame check confirmed. Measured with qwen3-vl:2b the check is unreliable
 // either way, so it informs listening order rather than silently dropping events.
-const VERIFY_MODES = ['label', 'gate'], VERIFICATION_STATUS = {yes: 'confirmed', no: 'disputed', unsure: 'unclear'};
+const VERIFY_MODES = ['motion', 'label', 'gate'], VERIFICATION_STATUS = {yes: 'confirmed', no: 'disputed', unsure: 'unclear'};
 function verifyMode(options = {}) {
-  const mode = options.verifyMode ?? 'gate';
-  if (!VERIFY_MODES.includes(mode)) throw Error('Chế độ xác minh phải là "label" hoặc "gate".');
+  const mode = options.verifyMode ?? 'motion';
+  if (!VERIFY_MODES.includes(mode)) throw Error('Chế độ xác minh phải là "motion", "label" hoặc "gate".');
   return mode;
 }
-function keptByMode(events, mode) { return mode === 'gate' ? events.filter(event => event.verificationStatus === 'confirmed') : events; }
+function keptByMode(events, mode) { return mode === 'gate' || mode === 'motion' ? events.filter(event => event.verificationStatus === 'confirmed') : events; }
 function genericOnly(event) {
   const action = typeof event.action === 'string' && event.action.trim() ? event.action : event.query;
   return GENERIC_ACTION.test(action) || GENERIC_ACTION.test(event.query) && !CONTACT_ACTION.test(event.query);
@@ -77,7 +78,7 @@ function cacheKey(video,model,start,duration,settings){return crypto.createHash(
 async function plan(video, options) {
   const input = validateRange(video, options), settings = mediaSettings(options), mode = verifyMode(options), segments = [];
   for (let start = input.start; start < input.end - 1e-8; start += settings.segmentSeconds) {
-    const duration = Math.min(settings.segmentSeconds, input.end - start), key = cacheKey(video, input.model, start, duration, settings);
+    const duration = Math.min(settings.segmentSeconds, input.end - start), key = cacheKey(video, input.model, start, duration, {...settings, verify: mode});
     const file = path.join(video.cache, 'analysis', key + '.json'), segment = {start, duration, key, file, cached: null};
     if (options.useCache !== false) try {
       segment.cached = cachedEvents(JSON.parse(await fs.readFile(file, 'utf8')), segment, mode);
@@ -204,11 +205,19 @@ async function analyze(engine,video,options,signal,dependencies={}){
       const candidates=parseEvents(out.text,s,media.timestamps),checked=[];usage.candidates+=candidates.length;
       for(const candidate of candidates){
         if(engine.cancelled||signal.aborted)throw Error('Đã hủy phân tích local.');
-        const check=await verify(engine,video,s,media,candidate,p.model,signal,dependencies.fetcher);
-        usage.verifyCalls++;usage.localCalls++;usage.totalTokens+=check.tokens;
+        let check;
+        if(p.verifyMode==='motion'){
+          // Motion mode: the picture itself confirms the contact (fast movement that stops sharply), not a second model answer.
+          const m=await (dependencies.motion||motionAt)(engine,video,candidate.time);usage.verifyCalls++;
+          check=m.present?{answer:'yes',activity:'hình chuyển động nhanh rồi dừng đột ngột',evidence:`đỉnh ${m.peak} so với nền ${m.base}`}:{answer:'no',activity:'không thấy chuyển động va chạm',evidence:`đỉnh ${m.peak}, nền ${m.base}`};
+          if(m.present&&Number.isFinite(m.time)&&m.time>=s.start&&m.time<s.start+s.duration)candidate.time=m.time;
+        }else{
+          check=await verify(engine,video,s,media,candidate,p.model,signal,dependencies.fetcher);
+          usage.verifyCalls++;usage.localCalls++;usage.totalTokens+=check.tokens;
+        }
         const status=VERIFICATION_STATUS[check.answer];
         checked.push({...candidate,verified:status==='confirmed',verificationStatus:status,verification:((check.activity||'không rõ')+': '+check.evidence).slice(0,200)});
-        if(status!=='confirmed'&&p.verifyMode==='gate')rejected.push({time:candidate.time,query:candidate.query,frame:candidate.frame,answer:check.answer,activity:check.activity,reason:'Bước xác minh khung hình chọn “'+(check.activity||'không rõ')+'”: '+check.evidence});
+        if(status!=='confirmed'&&p.verifyMode!=='label')rejected.push({time:candidate.time,query:candidate.query,frame:candidate.frame,answer:check.answer,activity:check.activity,reason:'Bước xác minh khung hình chọn “'+(check.activity||'không rõ')+'”: '+check.evidence});
       }
       usage.verified+=checked.filter(e=>e.verified).length;
       await atomicJson(s.file,{version:PROMPT_VERSION,events:checked});

@@ -3,7 +3,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const ai=require('../src/ai.cjs');
 async function fixture(t){
  const dir=await fs.mkdtemp(path.join(os.tmpdir(),'foley-event-cache-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
- const video={cache:dir,key:'source-fixture',path:'fixture.mp4',duration:24,fps:4},options={model:'qwen3-vl:2b-instruct'};
+ const video={cache:dir,key:'source-fixture',path:'fixture.mp4',duration:24,fps:4},options={model:'qwen3-vl:2b-instruct',verifyMode:'gate'};
  const engine={dataDir:dir,ffmpeg:'mock',progress(){},run:async(_bin,args)=>{const jpeg=Buffer.alloc(120);jpeg.writeUInt16BE(0xffd8);if(args.at(-1)!=='-')await fs.writeFile(args.at(-1),jpeg);return {};}};
  return {dir,video,options,engine};
 }
@@ -114,11 +114,18 @@ test('a repeated frame from the model becomes one candidate',()=>{
  const cues=ai.parseEvents(JSON.stringify({events:[e,{...e}]}),segment,timestamps);assert.equal(cues.length,1);assert.equal(cues[0].time,6.5);
 });
 
+test('motion mode (default) confirms with the picture motion check instead of a second model call and moves the cue',async t=>{
+ const f=await fixture(t);let calls=0;const seen=[];
+ const motion=async(_e,_v,time)=>{seen.push(time);return seen.length===1?{present:true,time:time+0.4,peak:19,base:6}:{present:false,time:null,peak:3,base:2};};
+ const result=await ai.analyze(f.engine,f.video,{model:'qwen3-vl:2b-instruct'},new AbortController().signal,{fetcher:modelFixture(()=>calls++,'yes'),motion});
+ assert.equal(result.verifyMode,'motion');assert.equal(seen.length,3);assert.equal(result.events.length,1);assert.equal(result.rejected.length,2);
+ assert.ok(Math.abs(result.events[0].time-(seen[0]+0.4))<1e-6,'cue moved to the motion peak');assert.equal(result.events[0].verificationStatus,'confirmed');
+});
 test('label mode (opt-in) keeps detected events and attaches the frame-check result',async t=>{
  const f=await fixture(t);let calls=0;
  const result=await ai.analyze(f.engine,f.video,{...f.options,verifyMode:'label'},new AbortController().signal,{fetcher:modelFixture(()=>calls++,'no')});
  assert.equal(result.verifyMode,'label');assert.equal(result.events.length,3);assert.equal(result.rejected.length,0);
  for(const e of result.events){assert.equal(e.verificationStatus,'disputed');assert.equal(e.verified,false);assert.equal(e.approved,false);assert.match(e.verification,/^being petted/);}
- assert.throws(()=>ai.verifyMode({verifyMode:'strict'}));assert.equal(ai.verifyMode({}),'gate');
+ assert.throws(()=>ai.verifyMode({verifyMode:'strict'}));assert.equal(ai.verifyMode({}),'motion');
  await assert.rejects(ai.plan(f.video,{...f.options,verifyMode:'off'}));
 });
