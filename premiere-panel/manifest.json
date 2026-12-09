@@ -2,7 +2,7 @@
   "manifestVersion": 5,
   "id": "vn.3smedia.foley-local-studio.panel",
   "name": "Foley Local Studio",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "main": "index.html",
   "host": {
     "app": "premierepro",
@@ -36,18 +36,7 @@
   "requiredPermissions": {
     "localFileSystem": "fullAccess",
     "network": {
-      "domains": [
-        "http://127.0.0.1:47811",
-        "http://127.0.0.1:47812",
-        "http://127.0.0.1:47813",
-        "http://127.0.0.1:47814",
-        "http://127.0.0.1:47815",
-        "http://127.0.0.1:47816",
-        "http://127.0.0.1:47817",
-        "http://127.0.0.1:47818",
-        "http://127.0.0.1:47819",
-        "http://127.0.0.1:47820"
-      ]
+      "domains": "all"
     }
   }
 }

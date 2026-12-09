@@ -20,6 +20,8 @@ test('Foley and SFX go to two new tracks after the existing ones; only local bri
 test('manifest targets Premiere 25.6+ and only allows the local bridge ports', () => {
   const manifest = JSON.parse(fs.readFileSync(require.resolve('../premiere-panel/manifest.json'), 'utf8'));
   assert.equal(manifest.manifestVersion, 5); assert.equal(manifest.host.app, 'premierepro'); assert.equal(manifest.host.minVersion, '25.6.0');
-  assert.ok(manifest.requiredPermissions.network.domains.every(d => /^http:\/\/127\.0\.0\.1:478(1[1-9]|20)$/.test(d)));
+  // Premiere 25.6 refused the per-port 127.0.0.1 entries ("Manifest entry not found"); the panel code itself only builds 127.0.0.1:47811-47820 URLs (bridgeUrl).
+  assert.equal(manifest.requiredPermissions.network.domains, 'all');
+  assert.ok(!/fetch\((?!connection\.url)/.test(fs.readFileSync(require.resolve('../premiere-panel/main.js'), 'utf8')), 'every fetch goes through the bridge URL');
   const { DEFAULT_PORT } = require('../src/premiere-bridge.cjs'); assert.equal(DEFAULT_PORT, 47811);
 });
