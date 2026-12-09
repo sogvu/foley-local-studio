@@ -1,4 +1,4 @@
-FOLEY LOCAL STUDIO 0.6.0-preview.5 — HƯỚNG DẪN NHANH
+FOLEY LOCAL STUDIO 0.6.0-preview.6 — HƯỚNG DẪN NHANH
 =====================================================
 
 Ứng dụng dựng thêm Foley/SFX cho video: AI trên máy xem hình, tìm hành động có tiếp xúc
