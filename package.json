@@ -1,7 +1,7 @@
 {
   "name": "foley-local-studio",
   "productName": "Foley Local Studio",
-  "version": "0.6.0-preview.1",
+  "version": "0.6.0-preview.2",
   "description": "Local vision agent with Epidemic SFX and Premiere WAV export",
   "private": true,
   "main": "src/main.cjs",
