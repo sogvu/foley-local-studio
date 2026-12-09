@@ -2,8 +2,9 @@
 setlocal
 chcp 65001 >nul
 rem Packaged build first; otherwise the development runtime prepared by scripts\setup.cjs.
-set "FOLEY_APP=%~dp0dist\Foley-Local-Studio-0.5.0-win-x64\Foley Local Studio.exe"
-if exist "%FOLEY_APP%" (
+set "FOLEY_APP="
+for /d %%D in ("%~dp0dist\Foley-Local-Studio-*-win-x64") do if exist "%%D\Foley Local Studio.exe" set "FOLEY_APP=%%D\Foley Local Studio.exe"
+if defined FOLEY_APP (
   start "" "%FOLEY_APP%"
   exit /b 0
 )
