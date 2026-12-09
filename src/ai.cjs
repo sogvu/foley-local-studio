@@ -80,8 +80,7 @@ async function plan(video, options) {
     const duration = Math.min(settings.segmentSeconds, input.end - start), key = cacheKey(video, input.model, start, duration, settings);
     const file = path.join(video.cache, 'analysis', key + '.json'), segment = {start, duration, key, file, cached: null};
     if (options.useCache !== false) try {
-      // Cache keeps every checked candidate; the verify mode is applied when the run returns.
-      segment.cached = cachedEvents(JSON.parse(await fs.readFile(file, 'utf8')), segment, 'label');
+      segment.cached = cachedEvents(JSON.parse(await fs.readFile(file, 'utf8')), segment, mode);
     } catch {}
     segments.push(segment);
   }
@@ -191,12 +190,12 @@ async function verify(engine, video, segment, media, event, model, signal, fetch
 async function saveUsage(engine,record){await atomicJson(path.join(engine.dataDir,'last-local-run.json'),{at:new Date().toISOString(),...record});}
 async function analyze(engine,video,options,signal,dependencies={}){
   const p = await plan(video,options), settings = {segmentSeconds: p.segmentSeconds, frames: p.frames, shortSide: p.shortSide};
-  const events=[], rejected=[],doubted=[], usage={requests:0,localCalls:0,cacheHits:0,inputTokens:0,outputTokens:0,totalTokens:0,candidates:0,verifyCalls:0,verified:0};
+  const events=[], rejected=[], usage={requests:0,localCalls:0,cacheHits:0,inputTokens:0,outputTokens:0,totalTokens:0,candidates:0,verifyCalls:0,verified:0};
   let completed=0;
   try{
     for(const s of p.segments){
       if(engine.cancelled||signal.aborted)throw Error('Đã hủy phân tích local.');
-      if(s.cached!==null){events.push(...keptByMode(s.cached,p.verifyMode));if(p.verifyMode==='gate')doubted.push(...s.cached.filter(e=>e.verificationStatus!=='confirmed'));usage.cacheHits++;completed++;continue;}
+      if(s.cached!==null){events.push(...s.cached);usage.cacheHits++;completed++;continue;}
       engine.progress('AI local: xem '+s.start.toFixed(1)+'–'+(s.start+s.duration).toFixed(1)+' giây ('+(completed+1)+'/'+p.segments.length+')',completed/p.segments.length*60);
       const media = await prepareMedia(engine,video,s,settings);
       if(engine.cancelled||signal.aborted)throw Error('Đã hủy phân tích local.');
@@ -213,11 +212,11 @@ async function analyze(engine,video,options,signal,dependencies={}){
       }
       usage.verified+=checked.filter(e=>e.verified).length;
       await atomicJson(s.file,{version:PROMPT_VERSION,events:checked});
-      events.push(...keptByMode(checked,p.verifyMode));if(p.verifyMode==='gate')doubted.push(...checked.filter(e=>e.verificationStatus!=='confirmed'));completed++;
+      events.push(...keptByMode(checked,p.verifyMode));completed++;
     }
-    return {events,rejected,doubted,usage,provider:'ollama',model:p.model,partial:false,verifyMode:p.verifyMode,note:p.verifyMode==='gate'?'AI chạy trên máy; chỉ giữ hành động đã qua bước xác minh khung hình. Âm gắn vẫn cần nghe duyệt.':'AI chạy trên máy; mỗi mốc có nhãn xác minh khung hình để ưu tiên nghe. Nhãn là gợi ý của model nhỏ, không phải bằng chứng; âm gắn vẫn cần nghe duyệt.'};
+    return {events,rejected,usage,provider:'ollama',model:p.model,partial:false,verifyMode:p.verifyMode,note:p.verifyMode==='gate'?'AI chạy trên máy; chỉ giữ hành động đã qua bước xác minh khung hình. Âm gắn vẫn cần nghe duyệt.':'AI chạy trên máy; mỗi mốc có nhãn xác minh khung hình để ưu tiên nghe. Nhãn là gợi ý của model nhỏ, không phải bằng chứng; âm gắn vẫn cần nghe duyệt.'};
   }catch(error){
-    if(completed)return {events,rejected,doubted,usage,provider:'ollama',model:p.model,partial:true,warning:error.message+' Đã giữ '+completed+'/'+p.segments.length+' đoạn.',note:'Dùng cache để tiếp tục.'};
+    if(completed)return {events,rejected,usage,provider:'ollama',model:p.model,partial:true,warning:error.message+' Đã giữ '+completed+'/'+p.segments.length+' đoạn.',note:'Dùng cache để tiếp tục.'};
     throw error;
   }
 }

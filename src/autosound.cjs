@@ -151,19 +151,6 @@ async function analyze(engine,video,options,signal,dependencies={}){
  const byId=new Map(analyzed.events.map(e=>[e.id,e])),placeholders=[];
  for(const miss of unmatched){const source=byId.get(miss.id);if(!source||miss.duplicate||(!dependencies.editorChosen&&!vision.validContactEvent(source,video.duration)))continue;
   placeholders.push(placeholder(source,miss.reason));}
-  // Gate mode: moments the AI saw but its own frame check doubted get no sound, but stay visible so the Editor
- // can look at the picture and search a sound with one click (Tìm âm cho mốc này).
- if(!dependencies.editorChosen){
-  const taken=[...events,...placeholders];
-  for(const doubt of analyzed.doubted||[]){
-   if(!vision.validContactEvent(doubt,video.duration))continue;
-   const key=String(doubt.query||'').trim().toLowerCase();
-   if(taken.some(t=>Math.abs(t.time-doubt.time)<1.5&&(String(t.query||'').trim().toLowerCase()===key||Math.abs(t.time-doubt.time)<0.3)))continue;
-   let heard=null;if(options.respectOriginal!==false)try{heard=await (dependencies.originalSound||originalSoundAt)(engine,video,doubt.time);}catch{heard=null;}
-   const reason=heard?.present?'AI chưa chắc hành động này và âm gốc đã có tiếng rõ tại đây; nên giữ âm gốc.':'AI thấy có thể có va chạm nhưng tự kiểm tra khung hình chưa chắc ('+String(doubt.verification||'không rõ').slice(0,120)+'). Xem hình; nếu đúng, bấm Tìm âm cho mốc này.';
-   const hole={...placeholder(doubt,reason),doubted:true};placeholders.push(hole);taken.push(hole);
-  }
- }
  await vision.saveUsage(engine,{provider:'ollama',source:budget.source,...usage,partial}).catch(()=>{});
  return {events,placeholders,assets:[...new Map(assets.map(a=>[a.id,a])).values()],unmatched,rejected:analyzed.rejected||[],detected:analyzed.events.length,matched:events.length,usage,partial,warning,provider:'ollama',model:options.model,note:'AI xem hình trên máy; Epidemic chỉ nhận mô tả âm. Lựa chọn dựa trên hình/metadata và căn onset, chưa phải nghe duyệt chất lượng.'};
 }
