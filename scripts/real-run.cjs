@@ -15,13 +15,16 @@ function option(name, fallback) {
   return i >= 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : fallback;
 }
 function positional() {
-  const takesValue = new Set(['--data', '--out', '--sfx', '--model']), out = [];
+  const takesValue = new Set(['--data', '--out', '--sfx', '--model', '--source', '--max-searches', '--max-downloads']), out = [];
   for (let i = 2; i < process.argv.length; i++) {
     if (takesValue.has(process.argv[i])) { i++; continue; }
     if (!process.argv[i].startsWith('--')) out.push(process.argv[i]);
   }
   return out;
 }
+// Electron reads Local State (the safeStorage key) from userData when the browser process starts, so the
+// path must be set synchronously at load time. Setting it later decrypts with the default profile's key.
+if (process.versions.electron && option('--data', '')) require('electron').app.setPath('userData', path.join(path.resolve(option('--data', '')), 'runtime'));
 
 // Explain why the live contract rejects a raw detection entry (reporting only; the filter itself is ai.parseEvents).
 function rejectionReasons(e, segment, timestamps) {
@@ -119,7 +122,7 @@ async function main() {
     // The Epidemic key is decrypted only through the app's own Settings + Electron safeStorage, from --data.
     if (!process.versions.electron) { console.error('Nguồn Epidemic cần chạy bằng Electron (dùng safeStorage để giải mã key).'); process.exit(64); }
     const { app, safeStorage } = require('electron'), { Settings, windowsProtection } = require('../src/settings.cjs');
-    app.setPath('userData', path.join(dataDir, 'runtime')); await app.whenReady();
+    await app.whenReady();
     const settings = new Settings(dataDir, windowsProtection(safeStorage)); await settings.init();
     try { key = await settings.getKey('epidemic'); } catch (e) { console.error('Không dùng được key Epidemic: ' + e.message); process.exit(3); }
   }
