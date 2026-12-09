@@ -26,7 +26,7 @@ function mediaSettings(options = {}) {
 // either way, so it informs listening order rather than silently dropping events.
 const VERIFY_MODES = ['label', 'gate'], VERIFICATION_STATUS = {yes: 'confirmed', no: 'disputed', unsure: 'unclear'};
 function verifyMode(options = {}) {
-  const mode = options.verifyMode ?? 'label';
+  const mode = options.verifyMode ?? 'gate';
   if (!VERIFY_MODES.includes(mode)) throw Error('Chế độ xác minh phải là "label" hoặc "gate".');
   return mode;
 }
@@ -178,7 +178,7 @@ function parseVerification(text) {
     return {answer: choice ? (choice[1] ? 'yes' : 'no') : 'unsure', activity: choice ? choice[0] : null, evidence: String(raw?.evidence || '').slice(0, 200)};
   } catch { return {answer: 'unsure', activity: null, evidence: 'Không đọc được JSON xác minh.'}; }
 }
-async function chat(model,messages,signal,fetcher=fetch,format){const r=await fetcher('http://127.0.0.1:11434/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.any([signal||new AbortController().signal,AbortSignal.timeout(300000)]),body:JSON.stringify({model:modelName(model),stream:false,think:false,format:format||(messages.some(m=>m.images?.length)?EVENT_SCHEMA:CHOICE_SCHEMA),keep_alive:'2m',options:{temperature:0,repeat_penalty:1.15,num_ctx:NUM_CTX,num_predict:500,num_thread:4},messages})});if(!r.ok){let detail='';try{detail=String((await r.json()).error||'').slice(0,220);}catch{}throw Error('AI local HTTP '+r.status+': '+detail);}const b=await r.json();if(!b.message?.content)throw Error('AI local chưa trả kết quả.');return {text:b.message.content,tokens:(b.prompt_eval_count||0)+(b.eval_count||0)};}
+async function chat(model,messages,signal,fetcher=fetch,format){const r=await fetcher('http://127.0.0.1:11434/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},redirect:'error',signal:AbortSignal.any([signal||new AbortController().signal,AbortSignal.timeout(300000)]),body:JSON.stringify({model:modelName(model),stream:false,think:false,format:format||(messages.some(m=>m.images?.length)?EVENT_SCHEMA:CHOICE_SCHEMA),keep_alive:'2m',options:{temperature:0,seed:42,repeat_penalty:1.15,num_ctx:NUM_CTX,num_predict:500,num_thread:4},messages})});if(!r.ok){let detail='';try{detail=String((await r.json()).error||'').slice(0,220);}catch{}throw Error('AI local HTTP '+r.status+': '+detail);}const b=await r.json();if(!b.message?.content)throw Error('AI local chưa trả kết quả.');return {text:b.message.content,tokens:(b.prompt_eval_count||0)+(b.eval_count||0)};}
 // Second, narrower look: the cited frame with its neighbours. Uniformly high model confidence is not evidence.
 async function verify(engine, video, segment, media, event, model, signal, fetcher) {
   const index = event.frame - 1, picks = [index - 1, index, index + 1].filter(i => i >= 0 && i < media.files.length);

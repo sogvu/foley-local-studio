@@ -33,6 +33,16 @@ test('selection rejects invented IDs, low confidence and designed sounds',async 
  const f=await fixture(t);assert.equal(auto.natural({name:'cartoon boing',duration:1}),false);assert.equal(auto.natural({name:'soft step',duration:2}),true);
  for(const out of [{assetId:'invented',confidence:.99},{assetId:'water-local',confidence:.2,trimIn:0,duration:.4},{assetId:'water-local',confidence:.9,trimIn:1,duration:.4}])assert.equal(await auto.choose(f.event,f.engine.library,{model:'qwen3-vl:2b-instruct'},new AbortController().signal,async()=>Response.json({message:{content:JSON.stringify(out)}})),null);
 });
+test('one action reported on neighbouring frames gets one sound, not two',async t=>{
+ const f=await fixture(t);
+ const twin={...f.event,id:'e2',time:f.event.time+1};
+ const dependencies={key:'fake-epidemic-test-key',vision:{analyze:async()=>({events:[f.event,twin],usage:{localCalls:1,cacheHits:0},partial:false})},
+  epidemic:{search:async()=>[],download:async()=>{throw Error('no download');}},
+  fetcher:async(_url,init)=>{const data=JSON.parse(JSON.parse(init.body).messages[0].content.split('DATA_JSON'+String.fromCharCode(10))[1]);return Response.json({message:{content:JSON.stringify({assetId:data.candidates[0].assetId,confidence:.9,trimIn:0,duration:.4,reason:'fixture'})}});}};
+ const result=await auto.analyze(f.engine,f.video,{model:'qwen3-vl:2b-instruct',sfxSource:'local',maxSearches:1,maxDownloads:1,useCache:false},new AbortController().signal,dependencies);
+ assert.equal(result.events.length,1);assert.equal(result.placeholders.length,0,'a duplicate is not shown as a missing sound');
+ assert.ok(result.unmatched.some(u=>u.id==='e2'&&/Trùng hành động/.test(u.reason)));
+});
 test('contact events without a match come back as unapproved "no sound yet" placeholders; one cue can be searched again',async t=>{
  const f=await fixture(t);let searches=0;
  const second={...f.event,id:'e2',time:3,query:'wooden door slam',subject:'door',action:'slam',verificationStatus:'disputed'};

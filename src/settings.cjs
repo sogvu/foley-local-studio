@@ -2,7 +2,7 @@
 const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto');
 const MAX_API_REQUESTS=10000;
 const UNUSABLE_KEY='Key đã lưu không giải mã được trên tài khoản Windows này — hãy xóa và nhập lại trong Cài đặt.';
-const DEFAULTS=Object.freeze({provider:'ollama',models:{ollama:'qwen3-vl:2b-instruct',embedding:'nomic-embed-text'},maxRequests:5,useCache:true,verifyMode:'label',sfxSource:'epidemic',maxSearches:10,maxDownloads:5,loudnessTarget:-23,audioFeaturesVersion:'v1',materialFadeProfiles:{wood:{attackMs:5,decayMs:40,curve:'equal-power'},metal:{attackMs:15,decayMs:80,curve:'equal-power'},stone:{attackMs:10,decayMs:60,curve:'equal-power'},glass:{attackMs:5,decayMs:30,curve:'equal-power'},cloth:{attackMs:20,decayMs:100,curve:'equal-power'},water:{attackMs:30,decayMs:150,curve:'equal-power'},flesh:{attackMs:10,decayMs:50,curve:'equal-power'},generic:{attackMs:10,decayMs:50,curve:'equal-power'}}});
+const DEFAULTS=Object.freeze({provider:'ollama',models:{ollama:'qwen3-vl:2b-instruct',embedding:'nomic-embed-text'},maxRequests:5,useCache:true,verifyMode:'gate',sfxSource:'epidemic',maxSearches:10,maxDownloads:5,loudnessTarget:-23,audioFeaturesVersion:'v1',materialFadeProfiles:{wood:{attackMs:5,decayMs:40,curve:'equal-power'},metal:{attackMs:15,decayMs:80,curve:'equal-power'},stone:{attackMs:10,decayMs:60,curve:'equal-power'},glass:{attackMs:5,decayMs:30,curve:'equal-power'},cloth:{attackMs:20,decayMs:100,curve:'equal-power'},water:{attackMs:30,decayMs:150,curve:'equal-power'},flesh:{attackMs:10,decayMs:50,curve:'equal-power'},generic:{attackMs:10,decayMs:50,curve:'equal-power'}}});
 function modelName(value,provider='ollama'){if(provider!=='ollama')throw Error('Ứng dụng chỉ dùng AI local.');const model=String(value||'').trim();if(!/^[a-zA-Z0-9][a-zA-Z0-9._:\/-]{0,149}$/.test(model)||/cloud|:\/\/|\.\./i.test(model))throw Error('Chọn model local hợp lệ, không dùng model cloud.');return model;}
 async function atomicJson(file,value){await fs.mkdir(path.dirname(file),{recursive:true});const temp=file+'.'+crypto.randomUUID()+'.tmp';try{await fs.writeFile(temp,JSON.stringify(value,null,2),{mode:0o600});await require('./utils.cjs').replaceFile(temp,file);}finally{await fs.rm(temp,{force:true}).catch(()=>{});}}
 class Settings {
@@ -14,7 +14,9 @@ class Settings {
    if(raw.models?.embedding)this.value.models.embedding=String(raw.models.embedding).trim();
    for(const name of ['maxRequests','maxSearches','maxDownloads'])if(Number.isInteger(raw[name])&&raw[name]>=1&&raw[name]<=(name==='maxRequests'?10000:1000))this.value[name]=raw[name];
    if(['local','epidemic','combined'].includes(raw.sfxSource))this.value.sfxSource=raw.sfxSource;
-   if(['label','gate'].includes(raw.verifyMode))this.value.verifyMode=raw.verifyMode;
+   // Since 0.6.0-preview.3 the default only keeps cues the frame check confirmed. An old stored 'label' was the
+   // previous default, not a choice: only an explicit choice (saved from 0.6.0-preview.3 on) keeps 'label'.
+   if(raw.verifyMode==='gate'||(raw.verifyMode==='label'&&raw.verifyModeExplicit===true)){this.value.verifyMode=raw.verifyMode;if(raw.verifyModeExplicit===true)this.value.verifyModeExplicit=true;}
    if(raw.loudnessTarget!==undefined&&Number.isInteger(raw.loudnessTarget)&&raw.loudnessTarget>=-31&&raw.loudnessTarget<=-16)this.value.loudnessTarget=raw.loudnessTarget;
    if(raw.audioFeaturesVersion!==undefined&&typeof raw.audioFeaturesVersion==='string')this.value.audioFeaturesVersion=raw.audioFeaturesVersion;
    if(raw.materialFadeProfiles!==undefined&&typeof raw.materialFadeProfiles==='object')this.value.materialFadeProfiles={...this.value.materialFadeProfiles,...raw.materialFadeProfiles};
@@ -41,7 +43,7 @@ class Settings {
   if(input.loudnessTarget!==undefined){if(!Number.isInteger(input.loudnessTarget)||input.loudnessTarget<-31||input.loudnessTarget>-16)throw Error('Mục tiêu loudness phải từ -31 đến -16 LUFS.');next.loudnessTarget=input.loudnessTarget;}
   if(input.audioFeaturesVersion!==undefined){if(typeof input.audioFeaturesVersion!=='string')throw Error('Phiên bản audio features phải là chuỗi.');next.audioFeaturesVersion=input.audioFeaturesVersion;}
   if(input.materialFadeProfiles!==undefined){if(typeof input.materialFadeProfiles!=='object')throw Error('Material fade profiles phải là object.');next.materialFadeProfiles={...next.materialFadeProfiles,...input.materialFadeProfiles};}
-  if(input.verifyMode!==undefined){if(!['label','gate'].includes(input.verifyMode))throw Error('Chế độ xác minh phải là label hoặc gate.');next.verifyMode=input.verifyMode;}
+  if(input.verifyMode!==undefined){if(!['label','gate'].includes(input.verifyMode))throw Error('Chế độ xác minh phải là label hoặc gate.');next.verifyMode=input.verifyMode;next.verifyModeExplicit=true;}
   if(input.useCache!==undefined)next.useCache=input.useCache===true;
   const raw=input.keys?.epidemic;if(raw!==undefined&&raw!==''){if(typeof raw!=='string'||raw.trim().length<16||raw.trim().length>512||/\s/.test(raw.trim()))throw Error('Key Epidemic không hợp lệ.');if(!await this.protection.available())throw Error('Mã hóa Windows chưa sẵn sàng.');const encrypted=await this.protection.encrypt(raw.trim());keys.epidemic={encrypted:Buffer.from(encrypted).toString('base64'),tail:raw.trim().slice(-4)};await atomicJson(path.join(this.dataDir,'credentials.encrypted.json'),{version:1,keys});this.keys=keys;}
   delete this.keys.gemini;await atomicJson(path.join(this.dataDir,'settings.json'),{version:1,...next});this.value=next;return this.public();

@@ -83,7 +83,7 @@ test('gate mode drops candidates the frame check does not confirm; cached checks
   const again=await ai.analyze(f.engine,f.video,gate,new AbortController().signal,{fetcher:async()=>{throw Error('cached check must be reused');}});
   assert.equal(again.events.length,0);assert.equal(again.usage.cacheHits,3);
   // Switching to label mode reuses the same analysis and shows the events with their label.
-  const label=await ai.analyze(f.engine,f.video,f.options,new AbortController().signal,{fetcher:async()=>{throw Error('no new model call');}});
+  const label=await ai.analyze(f.engine,f.video,{...f.options,verifyMode:'label'},new AbortController().signal,{fetcher:async()=>{throw Error('no new model call');}});
   assert.equal(label.events.length,3);assert.ok(label.events.every(e=>e.verificationStatus===status&&e.verified===false&&e.approved===false));
  }
  assert.deepEqual(ai.parseVerification('not json'),{answer:'unsure',activity:null,evidence:'Không đọc được JSON xác minh.'});
@@ -114,11 +114,11 @@ test('a repeated frame from the model becomes one candidate',()=>{
  const cues=ai.parseEvents(JSON.stringify({events:[e,{...e}]}),segment,timestamps);assert.equal(cues.length,1);assert.equal(cues[0].time,6.5);
 });
 
-test('label mode (default) keeps detected events and attaches the frame-check result',async t=>{
+test('label mode (opt-in) keeps detected events and attaches the frame-check result',async t=>{
  const f=await fixture(t);let calls=0;
- const result=await ai.analyze(f.engine,f.video,f.options,new AbortController().signal,{fetcher:modelFixture(()=>calls++,'no')});
+ const result=await ai.analyze(f.engine,f.video,{...f.options,verifyMode:'label'},new AbortController().signal,{fetcher:modelFixture(()=>calls++,'no')});
  assert.equal(result.verifyMode,'label');assert.equal(result.events.length,3);assert.equal(result.rejected.length,0);
  for(const e of result.events){assert.equal(e.verificationStatus,'disputed');assert.equal(e.verified,false);assert.equal(e.approved,false);assert.match(e.verification,/^being petted/);}
- assert.throws(()=>ai.verifyMode({verifyMode:'strict'}));assert.equal(ai.verifyMode({}),'label');
+ assert.throws(()=>ai.verifyMode({verifyMode:'strict'}));assert.equal(ai.verifyMode({}),'gate');
  await assert.rejects(ai.plan(f.video,{...f.options,verifyMode:'off'}));
 });

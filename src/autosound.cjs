@@ -89,8 +89,13 @@ async function analyze(engine,video,options,signal,dependencies={}){
 
  const events=[],unmatched=[],assets=[],usage={...analyzed.usage,requests:0,searches:0,downloads:0,reused:0};let partial=analyzed.partial,warning=analyzed.warning||'',client;
  try{
+  const seenActions=[];
   for(const event of analyzed.events){
    if(!dependencies.editorChosen&&!vision.validContactEvent(event,video.duration)){unmatched.push({id:event.id,time:event.time,query:event.query,reason:'Sự kiện không đủ hợp đồng tiếp xúc vật lý; bỏ qua.'});continue;}
+   // The model often reports one action on two neighbouring frames; one sound per action.
+   const actionKey=String(event.query||'').trim().toLowerCase();
+   if(!dependencies.editorChosen&&seenActions.some(seen=>seen.key===actionKey&&Math.abs(seen.time-event.time)<1.5)){unmatched.push({id:event.id,time:event.time,query:event.query,reason:'Trùng hành động vừa gắn cách dưới 1,5 giây; chỉ giữ một âm.',duplicate:true});continue;}
+   seenActions.push({key:actionKey,time:event.time});
    if(engine.cancelled||signal.aborted)throw Error('Đã hủy tự chọn SFX.');if(events.length>=2000)throw Error('Đã đạt 2000 mốc; giữ kết quả trước đó.');
    engine.progress('Agent local: tìm âm cho '+event.query,60+events.length/Math.max(1,analyzed.events.length)*35);
    const file=cacheFile(video,options,event,engine.library);let cached;
@@ -138,7 +143,7 @@ async function analyze(engine,video,options,signal,dependencies={}){
  // Real contact actions that got no SFX stay visible on the timeline as unapproved "no sound yet" cues,
  // so the Editor can search again or pick a file. Contract rejects are not placeholders.
  const byId=new Map(analyzed.events.map(e=>[e.id,e])),placeholders=[];
- for(const miss of unmatched){const source=byId.get(miss.id);if(!source||(!dependencies.editorChosen&&!vision.validContactEvent(source,video.duration)))continue;
+ for(const miss of unmatched){const source=byId.get(miss.id);if(!source||miss.duplicate||(!dependencies.editorChosen&&!vision.validContactEvent(source,video.duration)))continue;
   placeholders.push(placeholder(source,miss.reason));}
  await vision.saveUsage(engine,{provider:'ollama',source:budget.source,...usage,partial}).catch(()=>{});
  return {events,placeholders,assets:[...new Map(assets.map(a=>[a.id,a])).values()],unmatched,rejected:analyzed.rejected||[],detected:analyzed.events.length,matched:events.length,usage,partial,warning,provider:'ollama',model:options.model,note:'AI xem hình trên máy; Epidemic chỉ nhận mô tả âm. Lựa chọn dựa trên hình/metadata và căn onset, chưa phải nghe duyệt chất lượng.'};
