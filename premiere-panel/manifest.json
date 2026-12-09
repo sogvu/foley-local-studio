@@ -12,21 +12,42 @@
     {
       "type": "panel",
       "id": "foleyPanel",
-      "label": { "default": "Foley Local Studio" },
-      "minimumSize": { "width": 260, "height": 300 },
-      "maximumSize": { "width": 900, "height": 2000 },
-      "preferredDockedSize": { "width": 320, "height": 520 },
-      "preferredFloatingSize": { "width": 340, "height": 560 }
+      "label": {
+        "default": "Foley Local Studio"
+      },
+      "minimumSize": {
+        "width": 260,
+        "height": 300
+      },
+      "maximumSize": {
+        "width": 900,
+        "height": 2000
+      },
+      "preferredDockedSize": {
+        "width": 320,
+        "height": 520
+      },
+      "preferredFloatingSize": {
+        "width": 340,
+        "height": 560
+      }
     }
   ],
   "requiredPermissions": {
     "localFileSystem": "fullAccess",
     "network": {
       "domains": [
-        "http://127.0.0.1:47811", "http://127.0.0.1:47812", "http://127.0.0.1:47813", "http://127.0.0.1:47814", "http://127.0.0.1:47815",
-        "http://127.0.0.1:47816", "http://127.0.0.1:47817", "http://127.0.0.1:47818", "http://127.0.0.1:47819", "http://127.0.0.1:47820"
+        "http://127.0.0.1:47811",
+        "http://127.0.0.1:47812",
+        "http://127.0.0.1:47813",
+        "http://127.0.0.1:47814",
+        "http://127.0.0.1:47815",
+        "http://127.0.0.1:47816",
+        "http://127.0.0.1:47817",
+        "http://127.0.0.1:47818",
+        "http://127.0.0.1:47819",
+        "http://127.0.0.1:47820"
       ]
     }
-  },
-  "icons": []
+  }
 }
