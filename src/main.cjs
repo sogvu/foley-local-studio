@@ -62,6 +62,8 @@ app.whenReady().then(async () => {
   const startupLibraryCount = engine.library.length;
   settings = new Settings(dataDir, windowsProtection(safeStorage)); await settings.init();
   const apiFetch = process.env.FOLEY_UI_SMOKE === '1' ? providers.createSmokeFetch(engine) : fetch;
+  // UI smoke runs on a synthetic demo clip: picture-motion and original-audio checks are stubbed to 'contact, no original sound'.
+  const smokeChecks = process.env.FOLEY_UI_SMOKE === '1' ? { motion: async (_engine, _video, time) => ({ present: true, time, peak: 20, base: 5 }), originalSound: async () => ({ present: false }) } : {};
   handle('status', async () => ({ version: app.getVersion(), dataDir, libraryCount: engine.library.length, roots: engine.roots, library: engine.libraryInfo(), vision: await vision.localModels(apiFetch), settings: await settings.public() }));
   handle('library:info', () => engine.libraryInfo());
   handle('settings:get', () => settings.public());
@@ -124,7 +126,7 @@ app.whenReady().then(async () => {
       const input = aiOptions(options);
       
       const key = input.sfxSource==='local'||!settings.keys.epidemic?null:await settings.getKey('epidemic');
-      const result = await autoSound.analyze(engine, requireVideo(), input, visionAbort.signal, { key, fetcher: apiFetch });
+      const result = await autoSound.analyze(engine, requireVideo(), input, visionAbort.signal, { key, fetcher: apiFetch, ...smokeChecks });
       return { ...result, assets: result.assets.map(uiAsset) };
     } finally { visionAbort = null; }
   }));
@@ -133,7 +135,7 @@ app.whenReady().then(async () => {
     try {
       const input = aiOptions(options);
       const key = input.sfxSource==='local'||!settings.keys.epidemic?null:await settings.getKey('epidemic');
-      const result = await autoSound.findForEvent(engine, requireVideo(), event, input, visionAbort.signal, { key, fetcher: apiFetch });
+      const result = await autoSound.findForEvent(engine, requireVideo(), event, input, visionAbort.signal, { key, fetcher: apiFetch, ...smokeChecks });
       return { ...result, assets: result.assets.map(uiAsset) };
     } finally { visionAbort = null; }
   }));
@@ -142,7 +144,7 @@ app.whenReady().then(async () => {
     try {
       const input = aiOptions(options);
       
-      return await vision.analyze(engine, requireVideo(), input, visionAbort.signal, { fetcher: apiFetch });
+      return await vision.analyze(engine, requireVideo(), input, visionAbort.signal, { fetcher: apiFetch, ...smokeChecks });
     } finally { visionAbort = null; }
   }));
   handle('cancel', () => { engine.cancel(); visionAbort?.abort(); return true; });
