@@ -82,6 +82,7 @@ test('gate mode drops candidates the frame check does not confirm; cached checks
   assert.equal(result.usage.verifyCalls,3);assert.equal(result.usage.verified,0);assert.equal(result.verifyMode,'gate');
   const again=await ai.analyze(f.engine,f.video,gate,new AbortController().signal,{fetcher:async()=>{throw Error('cached check must be reused');}});
   assert.equal(again.events.length,0);assert.equal(again.usage.cacheHits,3);
+  assert.equal(result.doubted.length,3);assert.equal(again.doubted.length,3,'doubted candidates come back from cache too');
   // Switching to label mode reuses the same analysis and shows the events with their label.
   const label=await ai.analyze(f.engine,f.video,{...f.options,verifyMode:'label'},new AbortController().signal,{fetcher:async()=>{throw Error('no new model call');}});
   assert.equal(label.events.length,3);assert.ok(label.events.every(e=>e.verificationStatus===status&&e.verified===false&&e.approved===false));
