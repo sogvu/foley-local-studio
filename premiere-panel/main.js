@@ -28,7 +28,7 @@ async function readBridgeFile() {
     try { const raw = await read(); return JSON.parse(String(raw)); } catch (e) { tried.push(label + ': ' + (e && e.message || e)); }
   }
   console.error('[Foley] không đọc được mã kết nối:', tried.join(' | '));
-  throw new Error('Chưa đọc được mã kết nối của Foley Local Studio. Kiểm tra app đã mở, rồi bấm Kết nối lại. Chi tiết: ' + tried.join(' | '));
+  throw new Error('Chưa thấy Foley Local Studio có kết nối Premiere đang chạy. Mở Foley Local Studio bản 0.6.0-preview.2 trở lên (bản cũ hơn chưa có kết nối Premiere), rồi bấm Kết nối lại. Chi tiết: ' + tried.join(' | '));
 }
 
 async function call(method, route, body) {
