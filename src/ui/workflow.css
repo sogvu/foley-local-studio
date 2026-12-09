@@ -276,3 +276,6 @@ footer #dirty { font-size: 10px; }
   .analysis-body { max-height: calc(100vh - 210px); }
 }
 #epidemicKeyStatus.error { color: #b44731; font-weight: 600; white-space: normal; }
+.event-reason.no-sound { color: #9a5b12; background: #fff6e6; border-left: 3px solid #e0a040; padding: 4px 8px; border-radius: 4px; }
+.marker.no-sound { background: repeating-linear-gradient(135deg, #f3e2c4 0 6px, #fff6e6 6px 12px); border: 1px dashed #c9892a; color: #7a4a0c; }
+.event-find { font-size: 11px; }

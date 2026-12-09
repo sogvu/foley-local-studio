@@ -90,7 +90,7 @@ async function analyze(engine,video,options,signal,dependencies={}){
  const events=[],unmatched=[],assets=[],usage={...analyzed.usage,requests:0,searches:0,downloads:0,reused:0};let partial=analyzed.partial,warning=analyzed.warning||'',client;
  try{
   for(const event of analyzed.events){
-   if(!vision.validContactEvent(event,video.duration)){unmatched.push({id:event.id,time:event.time,query:event.query,reason:'Sự kiện không đủ hợp đồng tiếp xúc vật lý; bỏ qua.'});continue;}
+   if(!dependencies.editorChosen&&!vision.validContactEvent(event,video.duration)){unmatched.push({id:event.id,time:event.time,query:event.query,reason:'Sự kiện không đủ hợp đồng tiếp xúc vật lý; bỏ qua.'});continue;}
    if(engine.cancelled||signal.aborted)throw Error('Đã hủy tự chọn SFX.');if(events.length>=2000)throw Error('Đã đạt 2000 mốc; giữ kết quả trước đó.');
    engine.progress('Agent local: tìm âm cho '+event.query,60+events.length/Math.max(1,analyzed.events.length)*35);
    const file=cacheFile(video,options,event,engine.library);let cached;
@@ -135,7 +135,27 @@ async function analyze(engine,video,options,signal,dependencies={}){
   }
  }catch(e){partial=true;warning=e.message;const handled=new Set([...events,...unmatched].map(e=>e.id));for(const event of analyzed.events)if(!handled.has(event.id))unmatched.push({id:event.id,time:event.time,query:event.query,reason:'Chưa hoàn tất: '+e.message});}
  for(const placed of events)await atomicJson(cacheFile(video,options,placed,engine.library),{version:VERSION,event:placed});
+ // Real contact actions that got no SFX stay visible on the timeline as unapproved "no sound yet" cues,
+ // so the Editor can search again or pick a file. Contract rejects are not placeholders.
+ const byId=new Map(analyzed.events.map(e=>[e.id,e])),placeholders=[];
+ for(const miss of unmatched){const source=byId.get(miss.id);if(!source||(!dependencies.editorChosen&&!vision.validContactEvent(source,video.duration)))continue;
+  placeholders.push(placeholder(source,miss.reason));}
  await vision.saveUsage(engine,{provider:'ollama',source:budget.source,...usage,partial}).catch(()=>{});
- return {events,assets:[...new Map(assets.map(a=>[a.id,a])).values()],unmatched,rejected:analyzed.rejected||[],detected:analyzed.events.length,matched:events.length,usage,partial,warning,provider:'ollama',model:options.model,note:'AI xem hình trên máy; Epidemic chỉ nhận mô tả âm. Lựa chọn dựa trên hình/metadata và căn onset, chưa phải nghe duyệt chất lượng.'};
+ return {events,placeholders,assets:[...new Map(assets.map(a=>[a.id,a])).values()],unmatched,rejected:analyzed.rejected||[],detected:analyzed.events.length,matched:events.length,usage,partial,warning,provider:'ollama',model:options.model,note:'AI xem hình trên máy; Epidemic chỉ nhận mô tả âm. Lựa chọn dựa trên hình/metadata và căn onset, chưa phải nghe duyệt chất lượng.'};
 }
-module.exports={limits,natural,ensureEmbeddings,buildJobs,buildJobsAsync,publicJobs,cacheFile,initialSilence,choose,align,plan,analyze,VERSION,AUDIO_FEATURES_VERSION};
+function placeholder(event,reason){
+ const keep=['id','time','query','layer','frame','subject','action','surface','evidence','confidence','verificationStatus','verification','analysisSource'];
+ const out=Object.fromEntries(keep.filter(k=>event[k]!==undefined).map(k=>[k,event[k]]));
+ return {...out,layer:out.layer==='sfx'?'sfx':'foley',sfxId:'',approved:false,gainDb:-6,trimIn:0,duration:null,fadeMs:35,origin:'ai-unmatched',unmatchedReason:String(reason||'Chưa có SFX phù hợp.')};
+}
+// One Editor-chosen cue: same local + Epidemic selection, budget and cache as the Agent run, without re-watching the video.
+async function findForEvent(engine,video,input,options,signal,dependencies={}){
+ const time=Number(input?.time),query=String(input?.query||'').trim().slice(0,300);
+ if(!Number.isFinite(time)||time<0||time>=video.duration)throw Error('Thời điểm mốc không hợp lệ.');
+ if(!query)throw Error('Nhập mô tả âm cho mốc trước khi tìm.');
+ const event={...placeholder({...input,time,query},''),id:String(input.id||require('node:crypto').randomUUID()).slice(0,100)};
+ delete event.sfxId;delete event.origin;delete event.unmatchedReason;
+ const one={analyze:async()=>({events:[event],usage:{localCalls:0,cacheHits:0},partial:false})};
+ return analyze(engine,video,options,signal,{...dependencies,vision:one,editorChosen:true});
+}
+module.exports={findForEvent,placeholder,limits,natural,ensureEmbeddings,buildJobs,buildJobsAsync,publicJobs,cacheFile,initialSilence,choose,align,plan,analyze,VERSION,AUDIO_FEATURES_VERSION};

@@ -65,14 +65,21 @@ window.foleyWalkthrough=async()=>{
  check(!!extra&&field(extra.id,'approved')?.disabled,'A cue without SFX cannot be approved');
  check($('#export').disabled&&/cần chọn âm|duyệt/.test($('#exportReadiness').textContent),'Export lock explains pending cues');
  document.querySelector(`[data-delete="${extra?.id}"]`)?.click();await wait(30);check(!state.events.some(e=>e.id===extra?.id),'Delete removes the cue');steps.push('thêm và xóa mốc');
+ const hole={id:'walk-hole',time:3.5,query:state.events[0].query,layer:'foley',sfxId:'',approved:false,gainDb:-6,trimIn:0,duration:null,fadeMs:35,origin:'ai-unmatched',unmatchedReason:'fixture: chưa có SFX'};
+ state.events.push(hole);state.events.sort((a,b)=>a.time-b.time);changed();renderEvents();
+ check(!!document.querySelector('.marker.no-sound')&&!!document.querySelector('.event-reason.no-sound'),'No-sound cue is visible on the timeline and in the list');
+ document.querySelector('[data-find="walk-hole"]')?.click();await idle('find sound');
+ check(!!hole.sfxId&&!hole.approved,'Tìm âm cho mốc này assigns an unapproved SFX');steps.push('tìm âm cho mốc chưa có âm');
+ const silent={...hole,id:'walk-silent',time:4.5,sfxId:''};state.events.push(silent);state.events.sort((a,b)=>a.time-b.time);changed();renderEvents();
  $('#saveProject').click();await idle('save');check(!state.dirty,'Save clears the unsaved flag');
  const saved=JSON.stringify(state.events.map(e=>[e.id,e.time,e.gainDb,e.trimIn,e.duration,e.sfxId]));
  cue.gainDb=0;state.dirty=false;$('#openProject').click();await idle('open project');
  check(JSON.stringify(state.events.map(e=>[e.id,e.time,e.gainDb,e.trimIn,e.duration,e.sfxId]))===saved,'Open project restores the Editor edits');steps.push('lưu và mở lại dự án');
- for(const e of state.events){setField(e.id,'approved',true);}
- check(state.events.every(e=>e.approved)&&!$('#export').disabled,'Export unlocks after every cue is approved');
+ for(const e of state.events)if(e.sfxId)setField(e.id,'approved',true);
+ check(state.events.filter(e=>e.sfxId).every(e=>e.approved)&&!$('#export').disabled&&/không được xuất/.test($('#exportReadiness').textContent),'Export unlocks when every cue with sound is approved; no-sound cues are named as not exported');
  setPage('export',false);$('#export').click();await idle('export');
- check(!!state.output?.output&&!$('#exportResult').hidden,'Export button writes stems and shows the result');steps.push('duyệt và xuất WAV');
+ check(!!state.output?.output&&!$('#exportResult').hidden,'Export button writes stems and shows the result');
+ check(state.output?.events===undefined||state.output.events===state.events.filter(e=>e.sfxId).length,'No-sound cues are left out of the export');steps.push('duyệt và xuất WAV');
  audit('sau khi xuất');
  const unexplained=locks.filter(l=>!l.explained);
  return {ok:!errors.length,errors,steps,locks,unexplained,output:state.output?.output||null,stems:(state.output?.stems||[]).map(s=>s.path)};

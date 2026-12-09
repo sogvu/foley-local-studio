@@ -125,6 +125,15 @@ app.whenReady().then(async () => {
       return { ...result, assets: result.assets.map(uiAsset) };
     } finally { visionAbort = null; }
   }));
+  handle('autosound:event', (event, options) => engine.job(async () => {
+    visionAbort = new AbortController();
+    try {
+      const input = aiOptions(options);
+      const key = input.sfxSource==='local'||!settings.keys.epidemic?null:await settings.getKey('epidemic');
+      const result = await autoSound.findForEvent(engine, requireVideo(), event, input, visionAbort.signal, { key, fetcher: apiFetch });
+      return { ...result, assets: result.assets.map(uiAsset) };
+    } finally { visionAbort = null; }
+  }));
   handle('vision:analyze', async options => engine.job(async () => {
     visionAbort = new AbortController();
     try {

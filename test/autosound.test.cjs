@@ -33,3 +33,23 @@ test('selection rejects invented IDs, low confidence and designed sounds',async 
  const f=await fixture(t);assert.equal(auto.natural({name:'cartoon boing',duration:1}),false);assert.equal(auto.natural({name:'soft step',duration:2}),true);
  for(const out of [{assetId:'invented',confidence:.99},{assetId:'water-local',confidence:.2,trimIn:0,duration:.4},{assetId:'water-local',confidence:.9,trimIn:1,duration:.4}])assert.equal(await auto.choose(f.event,f.engine.library,{model:'qwen3-vl:2b-instruct'},new AbortController().signal,async()=>Response.json({message:{content:JSON.stringify(out)}})),null);
 });
+test('contact events without a match come back as unapproved "no sound yet" placeholders; one cue can be searched again',async t=>{
+ const f=await fixture(t);let searches=0;
+ const second={...f.event,id:'e2',time:3,query:'wooden door slam',subject:'door',action:'slam',verificationStatus:'disputed'};
+ const dependencies={key:'fake-epidemic-test-key',vision:{analyze:async()=>({events:[f.event,second],usage:{localCalls:1,cacheHits:0},partial:false})},
+  epidemic:{search:async query=>{searches++;return [{id:'remote-'+searches,title:query,tags:['water'],duration:.8}];},download:async c=>{const asset={id:'epidemic-'+c.id,epidemicId:c.id,source:'epidemic',name:c.title,path:f.engine.library[0].path,duration:.8,size:11,tags:'water'};f.engine.library.push(asset);return {asset,reused:false};}},
+  fetcher:async(_url,init)=>{const data=JSON.parse(JSON.parse(init.body).messages[0].content.split('DATA_JSON\n')[1]);return Response.json({message:{content:JSON.stringify({assetId:data.candidates[0].assetId,confidence:.9,trimIn:0,duration:.4,reason:'fixture'})}});}};
+ const options={model:'qwen3-vl:2b-instruct',sfxSource:'epidemic',maxSearches:1,maxDownloads:5,useCache:false};
+ const result=await auto.analyze(f.engine,f.video,options,new AbortController().signal,dependencies);
+ assert.equal(result.events.length,1);assert.equal(result.placeholders.length,1);
+ const hole=result.placeholders[0];
+ assert.deepEqual([hole.id,hole.time,hole.sfxId,hole.approved,hole.origin,hole.verificationStatus],['e2',3,'',false,'ai-unmatched','disputed']);
+ assert.match(hole.unmatchedReason,/giới hạn tìm/);
+ const again=await auto.findForEvent(f.engine,f.video,hole,options,new AbortController().signal,dependencies);
+ assert.equal(again.events.length,1);assert.equal(again.events[0].id,'e2');assert.equal(again.events[0].approved,false);assert.ok(again.events[0].sfxId);
+ assert.equal(again.usage.searches,1,'one cue uses its own run budget, no video re-analysis');
+ const manual=await auto.findForEvent(f.engine,f.video,{id:'m',time:1,query:'water splash'},{...options,sfxSource:'local'},new AbortController().signal,dependencies);
+ assert.equal(manual.events.length,1,'an Editor-typed cue is searched without the AI contact contract');
+ await assert.rejects(auto.findForEvent(f.engine,f.video,{id:'x',time:9,query:'step'},options,new AbortController().signal,dependencies),/Thời điểm/);
+ await assert.rejects(auto.findForEvent(f.engine,f.video,{id:'x',time:1,query:' '},options,new AbortController().signal,dependencies),/mô tả âm/);
+});
