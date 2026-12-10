@@ -56,16 +56,44 @@ test('parseEvents accepts expanded contact verb whitelist',()=>{
  }
 });
 test('HTTP failures do not retry and partial local inference is cacheable',async t=>{
- const dir=await fixture(t),video={cache:dir,key:'v',duration:24,path:'test'},engine={dataDir:dir,ffmpeg:'mock',cancelled:false,progress(){},run:async(_bin,args)=>{await fs.writeFile(args.at(-1),'fake-image');return{};}};
+ const dir=await fixture(t),video={cache:dir,key:'v',duration:24,path:'test'},engine={dataDir:dir,ffmpeg:'mock',cancelled:false,progress(){},run:async(_bin,args)=>{if(args.at(-1)!=='-')await fs.writeFile(args.at(-1),'fake-image');return{};}};
  let calls=0;const options={model:'qwen3-vl:2b-instruct'};
  const result=await ai.analyze(engine,video,options,new AbortController().signal,{fetcher:async()=>{if(++calls===2)return new Response('{}',{status:503});return Response.json({message:{content:'{"events":[]}'}});}});
  assert.equal(result.partial,true);assert.equal(calls,2);assert.equal((await ai.plan(video,options)).segments.filter(s=>s.cached!==null).length,1);assert.equal(result.usage.requests,0);
 });
 
 test('media sampling clamps to final frame and regenerates invalid image cache',async t=>{
- const dir=await fixture(t),seen=[],engine={ffmpeg:'mock',run:async(_bin,args)=>{seen.push(args);const bytes=Buffer.alloc(120);bytes.writeUInt16BE(0xffd8);await fs.writeFile(args.at(-1),bytes);return{};}};
+ const dir=await fixture(t),seen=[],engine={ffmpeg:'mock',run:async(_bin,args)=>{seen.push(args);const bytes=Buffer.alloc(120);bytes.writeUInt16BE(0xffd8);if(args.at(-1)!=='-')await fs.writeFile(args.at(-1),bytes);return{};}};
  const segment={start:360,duration:.25,key:'last'},video={cache:dir,duration:360.25,fps:4,path:'fixture'};
  await fs.writeFile(path.join(dir,'local-frame-360000.jpg'),'');
  const media=await ai.prepareMedia(engine,video,segment);assert.equal(media.images.length,1);assert.ok(seen.filter(a=>a.includes('-ss')).every(a=>Number(a[a.indexOf('-ss')+1])<=360));assert.ok(seen.every(a=>a.includes('yuvj420p')));
  const count=seen.length;await ai.prepareMedia(engine,video,segment);assert.equal(seen.length,count);
+});
+
+test('verification mode is a saved setting: gate by default, label only as an explicit choice, anything else rejected',async t=>{
+ const fsp=require('node:fs/promises'),pth=require('node:path');
+ const dir=await fixture(t),s=new Settings(dir,protection());await s.init();assert.equal((await s.public()).verifyMode,'gate');
+ // An old settings file with the previous default 'label' (no explicit choice) moves to gate.
+ await fsp.writeFile(pth.join(dir,'settings.json'),JSON.stringify({version:1,verifyMode:'label'}));const old=new Settings(dir,protection());await old.init();assert.equal(old.value.verifyMode,'gate');
+ await old.save({verifyMode:'label'});const chosen=new Settings(dir,protection());await chosen.init();assert.equal(chosen.value.verifyMode,'label');
+ await s.save({verifyMode:'gate'});const again=new Settings(dir,protection());await again.init();assert.equal(again.value.verifyMode,'gate');
+ await assert.rejects(again.save({verifyMode:'off'}));assert.equal(again.value.verifyMode,'gate');
+});
+
+test('a stored key that no longer decrypts is reported as unusable without exposing it', async () => {
+  const fs = require('node:fs/promises'), os = require('node:os'), path = require('node:path');
+  const { Settings, UNUSABLE_KEY } = require('../src/settings.cjs');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'foley-broken-key-'));
+  try {
+    const good = { available: async () => true, encrypt: async key => Buffer.from('enc:' + key), decrypt: async bytes => { const s = Buffer.from(bytes).toString(); if (!s.startsWith('enc:')) throw Error('bad'); return s.slice(4); } };
+    const settings = new Settings(dir, good); await settings.init();
+    await settings.save({ keys: { epidemic: 'fixture-key-0123456789abcdef' } });
+    assert.equal((await settings.public()).keys.epidemic.usable, true);
+    const other = new Settings(dir, { ...good, decrypt: async () => { throw Error('wrong account'); } }); await other.init();
+    const pub = await other.public();
+    assert.equal(pub.keys.epidemic.saved, true); assert.equal(pub.keys.epidemic.usable, false);
+    assert.ok(!JSON.stringify(pub).includes('fixture-key-0123456789abcdef'));
+    await assert.rejects(other.getKey('epidemic'), error => error.message === UNUSABLE_KEY);
+    const cleared = await other.removeKey('epidemic'); assert.equal(cleared.keys.epidemic.saved, false); assert.equal(cleared.keys.epidemic.usable, null);
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });

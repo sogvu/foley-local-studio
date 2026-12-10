@@ -40,9 +40,10 @@ function controls() {
  for(const id of ['saveProject','proxy','scenes','addEvent','export','playMix','openAnalysis','autoFullClip'])$('#'+id).disabled=state.busy||!state.video;
  const modelReady=state.localAvailable&&state.models.includes($('#model').value.trim());
  $('#analyzeAI').disabled=state.busy||!state.video||!modelReady;
- const source=$('#sfxSource').value,sourceReady=source==='local'?state.count>0:state.settings?.keys.epidemic.saved;
+ const source=$('#sfxSource').value,sourceReady=source==='local'?state.count>0:state.settings?.keys.epidemic.saved&&state.settings.keys.epidemic.usable!==false;
  $('#autoSound').disabled=state.busy||!state.video||!modelReady||!sourceReady||!state.autoPlan;
  $('#autoMatch').disabled=state.busy||!state.events.length||!state.count;
+ $('#autoMatch').title=state.busy?'Đang xử lý tác vụ khác.':!state.events.length?'Chưa có mốc để gợi ý âm.':!state.count?'Chưa có kho SFX local. Thêm thư mục ở bước AI chọn SFX.':'Tìm SFX trong kho local cho các mốc chưa gắn âm.';
  for(const id of ['provider','model','aiStart','aiEnd','useCache','autoStart','autoEnd','sfxSource','maxSearches','maxDownloads'])$('#'+id).disabled=state.busy;
  for(const id of ['closeSettings','closeLibrary','closeAnalysis'])$('#'+id).disabled=false;
  for(const id of ['testEpidemic','deleteEpidemic'])$('#'+id).disabled=state.busy||!state.settings?.keys.epidemic.saved;
@@ -98,22 +99,23 @@ function setPage(page, focus = true) {
   if (focus) { const heading = $('#page-' + page + ' h1'); heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
 }
 function updateWorkflow() {
-  const total = state.events.length, approved = state.events.filter(event => event.sfxId && event.approved).length;
+  const withSound = state.events.filter(event => event.sfxId), total = withSound.length, approved = withSound.filter(event => event.approved).length, silent = state.events.length - total;
   $('#navLibraryCount').textContent = state.count ? `${state.count.toLocaleString('vi-VN')} âm thanh đã lưu` : 'Chưa thêm kho âm thanh';
   $('#videoStepHint').textContent = state.video ? 'Video đã sẵn sàng. Tiếp tục với kho âm thanh của anh.' : 'Có thể thêm kho SFX trước, hoặc chọn video để bắt đầu.';
   $('#editEmpty').hidden = !!state.video; $('#editorContent').hidden = !state.video;
   $('#exportVideoName').textContent = state.video?.name || 'Chưa chọn video';
-  $('#exportSummary').innerHTML = [[total,'mốc âm thanh'],[approved,'đã duyệt'],[total - approved,'cần hoàn tất']].map(([value,label]) => `<div class="export-stat"><strong>${value}</strong><span>${label}</span></div>`).join('');
+  $('#exportSummary').innerHTML = [[total,'mốc có âm'],[approved,'đã duyệt'],[total - approved,'cần duyệt'],[silent,'chưa có âm · không xuất']].map(([value,label]) => `<div class="export-stat"><strong>${value}</strong><span>${label}</span></div>`).join('');
   const pending = !state.video || approved < total;
   $('#exportReadiness').classList.toggle('pending', pending);
-  $('#exportReadiness').textContent = !state.video ? 'Chọn video ở bước 1 để bắt đầu.' : pending ? `Còn ${total - approved} mốc cần chọn âm hoặc duyệt lại trước khi xuất.` : total ? 'Các mốc đã được duyệt. Anh có thể xuất gói âm thanh.' : 'Chưa có mốc Foley / SFX. Có thể xuất track âm gốc hoặc trở lại để thêm mốc.';
+  $('#exportReadiness').textContent = !state.video ? 'Chọn video ở bước 1 để bắt đầu.' : pending ? `Còn ${total - approved} mốc có âm cần nghe và duyệt trước khi xuất.${silent ? ` ${silent} mốc chưa có âm sẽ không được xuất.` : ''}` : total ? `Các mốc có âm đã được duyệt. Anh có thể xuất gói âm thanh.${silent ? ` ${silent} mốc chưa có âm sẽ không được xuất.` : ''}` : 'Chưa có mốc Foley / SFX. Có thể xuất track âm gốc hoặc trở lại để thêm mốc.';
   $('#reviewEvents').hidden = !state.video || !pending;
   $('#export').disabled = state.busy || !state.video || pending;
   $('#autoSource').textContent = state.video ? `${state.video.name} · ${clock(state.video.duration)}` : 'Chọn video ở bước 1 để bắt đầu.';
   $('#autoLibrary').textContent = state.count ? `✓ ${state.count.toLocaleString('vi-VN')} âm thanh đã có sẵn để AI lựa chọn.` : 'Chưa có kho âm. Mở phần Quản lý kho bên dưới để thêm thư mục một lần.';
   $('#autoLibrary').classList.toggle('empty', !state.count);
   $('#autoProviderLabel').textContent='AI local · '+(state.settings?.models.ollama||'qwen3-vl:2b-instruct');
-  $('#autoLibrary').textContent=$('#sfxSource').value==='local'?(state.count+' âm đã lưu trên máy.'):'Epidemic MCP · key '+(state.settings?.keys.epidemic.saved?'đã lưu; tải khi có quyền.':'chưa được nhập.');
+  $('#autoLibrary').textContent=$('#sfxSource').value==='local'?(state.count+' âm đã lưu trên máy.'):'Epidemic MCP · key '+(keyBroken()?'đã lưu nhưng không giải mã được trên tài khoản Windows này — mở Cài đặt, xóa và nhập lại.':state.settings?.keys.epidemic.saved?'đã lưu; tải khi có quyền.':'chưa được nhập. Mở Cài đặt để nhập key, hoặc chọn nguồn Kho local.');
+ $('#autoLibrary').classList.toggle('empty',$('#sfxSource').value==='local'?!state.count:!state.settings?.keys.epidemic.saved||keyBroken());
   $('#autoRangeNote').textContent = state.video && Number($('#autoStart').value) === 0 && Number($('#autoEnd').value) >= state.video.duration ? 'Toàn bộ clip · chia đoạn xử lý tuần tự, giữ cache để tiếp tục khi cần.' : 'Xử lý đúng khoảng đã chọn. Bấm Chọn toàn bộ clip để làm hết video.';
 }
 document.querySelectorAll('button[data-page],button[data-go]').forEach(button => button.addEventListener('click', () => setPage(button.dataset.page || button.dataset.go)));
@@ -151,13 +153,19 @@ function updatePlayhead() {
   $('.timeline-lanes').style.setProperty('--playhead', (duration ? time / duration * 100 : 0) + '%');
 }
 function eventAsset(event) { return state.assets.get(event.sfxId)?.name || event.name || (event.sfxId ? 'SFX đã lưu trong dự án' : 'Chưa chọn âm thanh'); }
+// Frame-check result from the local model: a listening priority hint, never an approval.
+const CHECK_LABELS = { confirmed: ['Khung hình: có va chạm', 'confirmed'], disputed: ['Khung hình: nghi sai', 'disputed'], unclear: ['Khung hình: chưa rõ', 'unclear'] };
+function checkBadge(event) {
+  const label = CHECK_LABELS[event.verificationStatus]; if (!label) return '';
+  return `<span class="event-check ${label[1]}" title="${esc('AI kiểm tra lại khung ' + (event.frame || '') + ': ' + (event.verification || '') + '. Chỉ là gợi ý để ưu tiên nghe, không thay cho duyệt.')}">${label[0]}</span>`;
+}
 function renderEvents() {
   $('#eventCount').textContent = state.events.length;
-  if (!state.events.length) { $('#events').innerHTML = '<div class="empty-events">Chưa có mốc. Phát video và bấm “Mốc tại đầu phát” để bắt đầu.</div>'; controls(); return; }
+  if (!state.events.length) { $('#events').innerHTML = '<div class="empty-events">Chưa có mốc. Chạy Agent ở bước AI chọn SFX, hoặc phát video và bấm “＋ Thêm mốc”. Nút “Gợi ý cho mốc trống” mở khi có mốc chưa gắn âm và kho SFX local.</div>'; controls(); return; }
   $('#events').innerHTML = state.events.map((event, index) => `<article class="event ${event.id === state.selected ? 'selected' : ''}" data-id="${esc(event.id)}">
-    <div class="event-top"><span class="event-number">${String(index + 1).padStart(2, '0')}</span><input class="query" data-field="query" value="${esc(event.query)}" placeholder="Mô tả âm: footsteps, impact, mèo…" aria-label="Mô tả SFX ${index + 1}"><span class="event-review ${event.approved ? 'approved' : ''}">${event.approved ? 'Đã duyệt' : 'Cần duyệt'}</span><select data-field="layer" aria-label="Lớp âm"><option value="sfx" ${event.layer === 'sfx' ? 'selected' : ''}>SFX</option><option value="foley" ${event.layer === 'foley' ? 'selected' : ''}>Foley</option></select><button data-seek="${event.time}" title="Đến mốc">▷</button><button data-delete="${esc(event.id)}" title="Xóa mốc">×</button></div>
+    <div class="event-top"><span class="event-number">${String(index + 1).padStart(2, '0')}</span><input class="query" data-field="query" value="${esc(event.query)}" placeholder="Mô tả âm: footsteps, impact, mèo…" aria-label="Mô tả SFX ${index + 1}"><span class="event-review ${event.approved ? 'approved' : ''}">${event.approved ? 'Đã duyệt' : 'Cần duyệt'}</span>${checkBadge(event)}<select data-field="layer" aria-label="Lớp âm"><option value="sfx" ${event.layer === 'sfx' ? 'selected' : ''}>SFX</option><option value="foley" ${event.layer === 'foley' ? 'selected' : ''}>Foley</option></select><button data-seek="${event.time}" title="Đến mốc">▷</button><button data-delete="${esc(event.id)}" title="Xóa mốc">×</button></div>
     <div class="event-controls"><label>Vị trí (giây)<input data-field="time" type="number" min="0" max="${state.video.duration}" step="0.01" value="${Number(event.time).toFixed(3)}"></label><label>Âm lượng (dB)<input data-field="gainDb" type="number" min="-60" max="12" step="1" value="${event.gainDb}"></label><label>Cắt đầu SFX (giây)<input data-field="trimIn" type="number" min="0" step="0.01" value="${event.trimIn || 0}"></label><label>Độ dài (giây)<input data-field="duration" type="number" min="0.001" step="0.01" placeholder="Hết file" value="${event.duration ?? ''}"></label></div>
-    <div class="event-bottom"><span class="event-asset ${event.sfxId ? '' : 'missing'}" title="${esc(eventAsset(event))}">♫ ${esc(eventAsset(event))}</span>${event.sfxId ? `<button class="quiet event-preview" data-preview="${esc(event.sfxId)}">▷ Nghe SFX</button>` : ''}<label class="check"><input data-field="approved" type="checkbox" ${event.approved ? 'checked' : ''} ${!event.sfxId ? 'disabled' : ''}>Đã duyệt</label></div>${event.autoAssigned ? `<p class="event-selection">✦ AI đã tự gắn file · ${esc(event.selectionReason || 'Chọn từ kho âm thanh trên máy.')}</p>` : ''}${event.origin === 'vision' ? `<p class="event-reason">AI gợi ý${event.analysisSource ? ' (' + esc(event.analysisSource) + ')' : ''} · ${esc(event.reason || 'Cần kiểm tra thời điểm theo hình ảnh.')}</p>` : ''}
+    <div class="event-bottom"><span class="event-asset ${event.sfxId ? '' : 'missing'}" title="${esc(eventAsset(event))}">♫ ${esc(eventAsset(event))}</span>${event.sfxId ? `<button class="quiet event-preview" data-preview="${esc(event.sfxId)}">▷ Nghe SFX</button>` : `<button class="secondary event-find" data-find="${esc(event.id)}" ${event.query?.trim() ? '' : 'disabled title="Nhập mô tả âm trước"'}>✦ Tìm âm cho mốc này</button>`}<label class="check"><input data-field="approved" type="checkbox" ${event.approved ? 'checked' : ''} ${!event.sfxId ? 'disabled' : ''}>Đã duyệt</label></div>${event.autoAssigned ? `<p class="event-selection">✦ AI đã tự gắn file · ${esc(event.selectionReason || 'Chọn từ kho âm thanh trên máy.')}</p>` : ''}${!event.sfxId && event.origin === 'ai-unmatched' ? `<p class="event-reason no-sound">Chưa có âm · ${esc(event.unmatchedReason || 'Chưa có SFX phù hợp.')} Bấm Tìm âm, chọn file ở danh sách bên cạnh, hoặc xóa nếu mốc sai. Mốc chưa có âm không được xuất.</p>` : ''}${event.origin === 'vision' ? `<p class="event-reason">AI gợi ý${event.analysisSource ? ' (' + esc(event.analysisSource) + ')' : ''} · ${esc(event.reason || 'Cần kiểm tra thời điểm theo hình ảnh.')}</p>` : ''}
   </article>`).join('');
   $('#selectedHint').textContent = state.selected ? `Đang chọn âm cho mốc ${clock(state.events.find(e => e.id === state.selected)?.time)}.` : 'Chọn một mốc để đặt SFX.';
   controls();
@@ -168,7 +176,7 @@ function renderTimeline() {
   $('#ruler').innerHTML = [0, .25, .5, .75, 1].map(f => `<span>${clock(f * duration).slice(0, -4)}</span>`).join('');
   for (const layer of ['foley', 'sfx']) $(`#${layer}Lane`).innerHTML = state.events.filter(e => e.layer === layer).map(e => {
     const length = e.duration || state.assets.get(e.sfxId)?.duration || .5;
-    return `<button class="marker ${layer} ${e.id === state.selected ? 'selected' : ''}" data-select="${esc(e.id)}" style="left:${Math.min(99, e.time / duration * 100)}%;width:${Math.max(.6, Math.min(length, duration - e.time) / duration * 100)}%" title="${esc(`${clock(e.time)} · ${e.query || eventAsset(e)}`)}">${esc(e.query)}</button>`;
+    return `<button class="marker ${layer} ${e.id === state.selected ? 'selected' : ''} ${e.verificationStatus ? 'check-' + esc(e.verificationStatus) : ''} ${e.sfxId ? '' : 'no-sound'}" data-select="${esc(e.id)}" style="left:${Math.min(99, e.time / duration * 100)}%;width:${Math.max(.6, Math.min(length, duration - e.time) / duration * 100)}%" title="${esc(`${clock(e.time)} · ${e.query || eventAsset(e)}${CHECK_LABELS[e.verificationStatus] ? ' · ' + CHECK_LABELS[e.verificationStatus][0] : ''}${e.sfxId ? '' : ' · chưa có âm'}`)}">${esc(e.query)}</button>`;
   }).join('');
   refreshMix();
 }
@@ -260,10 +268,13 @@ $('#autoSound').addEventListener('click', () => task('AI đang xem video, chọn
     if (old) { if (!old.sfxId && !old.approved) { Object.assign(old, { sfxId: event.sfxId, name: event.name, path: event.path, trimIn: event.trimIn, duration: event.duration, gainDb: event.gainDb, autoAssigned: true, selectionReason: event.selectionReason, selectionConfidence: event.selectionConfidence }); filled++; } }
     else { state.events.push(event); added++; }
   }
+  let waiting = 0;
+  for (const event of result.placeholders || []) if (!state.events.some(e => e.id === event.id || Math.abs(e.time - event.time) < .25 && e.query.toLowerCase().trim() === event.query.toLowerCase().trim())) { state.events.push(event); waiting++; }
+  if (waiting && !added && !filled) changed();
   state.events.sort((a,b) => a.time - b.time); if (added || filled) { state.selected = state.events.find(e => e.id === result.events[0]?.id)?.id || state.selected || state.events[0]?.id; changed(); }
   renderEvents(); state.autoReport = result; state.lastUsage = result.usage;
   $('#autoResult').hidden = false;
-  $('#autoResult').innerHTML = `<h3>${added + filled ? `Đã tự gắn ${added + filled} âm thanh` : result.matched ? 'Các âm đã có trên timeline được giữ nguyên' : 'Chưa tìm được âm đủ phù hợp'}</h3><p>${result.detected} hành động · ${result.matched} lựa chọn từ kho · ${result.unmatched.length} mục bỏ qua. ${result.usage.localCalls||0} lượt AI local · ${result.usage.searches||0} tìm Epidemic · ${result.usage.downloads||0} file tải mới · ${result.usage.cacheHits||0} cache.</p>${result.partial ? `<p>${esc(result.warning)}</p>` : ''}${result.unmatched.length ? `<details><summary>Xem các âm chưa có lựa chọn phù hợp</summary><ul>${result.unmatched.map(e => `<li>${clock(e.time)} · ${esc(e.query)}: ${esc(e.reason)}</li>`).join('')}</ul></details>` : ''}<p>${esc(result.note)}</p><button class="secondary" id="autoReview">Nghe & chỉnh bản dựng →</button>`;
+  $('#autoResult').innerHTML = `<h3>${added + filled ? `Đã tự gắn ${added + filled} âm thanh` : result.matched ? 'Các âm đã có trên timeline được giữ nguyên' : 'Chưa tìm được âm đủ phù hợp'}</h3><p>${result.detected} hành động · ${result.matched} lựa chọn từ kho · ${result.unmatched.length} mục chưa có âm${waiting ? ` (${waiting} mốc đặt lên timeline dạng “chưa có âm” để anh tìm lại hoặc xóa)` : ''}. ${result.usage.localCalls||0} lượt AI local · ${result.usage.searches||0} tìm Epidemic · ${result.usage.downloads||0} file tải mới · ${result.usage.cacheHits||0} cache.</p>${result.partial ? `<p>${esc(result.warning)}</p>` : ''}${result.unmatched.length ? `<details><summary>Xem các âm chưa có lựa chọn phù hợp</summary><ul>${result.unmatched.map(e => `<li>${clock(e.time)} · ${esc(e.query)}: ${esc(e.reason)}</li>`).join('')}</ul></details>` : ''}<p>${esc(result.note)}</p><button class="secondary" id="autoReview">Nghe & chỉnh bản dựng →</button>`;
   $('#autoReview').addEventListener('click', () => setPage('edit'));
   if (result.partial && result.retryable) addAutoRecoveryActions();
   $('#status').textContent = `Đã tự gắn ${added + filled} âm từ kho. ${result.unmatched.length} mục bỏ qua. ${result.partial ? 'Kết quả một phần.' : 'Nghe và duyệt trước khi xuất.'}`;
@@ -271,6 +282,23 @@ $('#autoSound').addEventListener('click', () => task('AI đang xem video, chọn
   if (result.partial) toast(result.warning); else toast(`Đã tự chọn và gắn ${added + filled} SFX mới. Các âm đã sửa hoặc đã duyệt được giữ nguyên.`, true);
   updateAutoPlan();
 }));
+async function findSound(id) {
+  const event = state.events.find(e => e.id === id); if (!event || event.sfxId) return;
+  await task('Đang tìm âm cho mốc ' + clock(event.time) + '…', async () => {
+    const result = await api('autosound:event', { ...event }, autoInput());
+    for (const asset of result.assets) state.assets.set(asset.id, asset);
+    const found = result.events[0], target = state.events.find(e => e.id === id);
+    const used = `${result.usage.searches || 0} lượt tìm Epidemic · ${result.usage.downloads || 0} file tải mới`;
+    if (found && target && !target.sfxId) {
+      Object.assign(target, { sfxId: found.sfxId, name: found.name, path: found.path, trimIn: found.trimIn, duration: found.duration, gainDb: found.gainDb, fadeMs: found.fadeMs, approved: false, autoAssigned: true, selectionReason: found.selectionReason, selectionConfidence: found.selectionConfidence, unmatchedReason: undefined });
+      changed(); renderEvents(); toast(`Đã gắn ${found.name || 'SFX'} cho mốc ${clock(target.time)} · ${used}. Nghe và duyệt trước khi xuất.`, true);
+    } else {
+      const reason = result.unmatched[0]?.reason || 'Chưa có SFX phù hợp.'; if (target) { target.unmatchedReason = reason; renderEvents(); }
+      toast(`Chưa tìm được âm cho mốc ${clock(event.time)}: ${reason} (${used}). Có thể sửa mô tả âm rồi tìm lại, chọn file ở danh sách, hoặc xóa mốc.`);
+    }
+    updateAutoPlan();
+  });
+}
 function addAutoRecoveryActions() {
   const actions = document.createElement('div'); actions.className = 'recovery-actions';
   const settings = document.createElement('button'); settings.className = 'secondary'; settings.textContent = 'Kiểm tra / đổi model'; settings.addEventListener('click', openSettings);
@@ -293,23 +321,25 @@ async function updatePlan() {
   try { const p = await api('vision:plan', aiInput()); if (seq !== state.planSeq) return; $('#analysisPlan').classList.toggle('over-limit', !p.withinLimit); $('#analysisPlan').textContent = p.provider === 'ollama' ? `${p.segments} đoạn · ${p.cacheHits} đoạn đã lưu. ${p.upload}.` : `${p.newRequests} lượt API mới / giới hạn ${p.maxRequests} · ${p.cacheHits} đoạn đã lưu. ${p.upload}.`; }
   catch (e) { if (seq === state.planSeq) $('#analysisPlan').textContent = e.message; }
 }
+const BROKEN_KEY='Key đã lưu không giải mã được trên tài khoản Windows này — hãy xóa và nhập lại.';
+function keyBroken(){return state.settings?.keys.epidemic.saved&&state.settings.keys.epidemic.usable===false;}
+function showKeyStatus(){const k=state.settings.keys.epidemic;$('#epidemicKeyStatus').textContent=!k.saved?'Chưa có key':k.usable===false?'⚠ '+k.mask+' · '+BROKEN_KEY:k.mask;$('#epidemicKeyStatus').classList.toggle('error',k.usable===false);$('#deleteEpidemic').textContent=k.usable===false?'Xóa key lỗi để nhập lại':'Xóa key';$('#epidemicKey').placeholder=k.saved&&k.usable!==false?'Đã lưu '+k.mask+' · để trống để giữ':'Nhập key MCP cá nhân';}
 async function openSettings(){
- try{applySettings(await api('settings:get'));$('#epidemicKey').value='';$('#epidemicKey').placeholder=state.settings.keys.epidemic.saved?'Đã lưu '+state.settings.keys.epidemic.mask+' · để trống để giữ':'Nhập key MCP cá nhân';
- $('#epidemicKeyStatus').textContent=state.settings.keys.epidemic.saved?state.settings.keys.epidemic.mask:'Chưa có key';
- $('#localModel').value=state.settings.models.ollama;$('#sourceDefault').value=state.settings.sfxSource;$('#searchLimit').value=state.settings.maxSearches;$('#downloadLimit').value=state.settings.maxDownloads;
+ try{applySettings(await api('settings:get'));$('#epidemicKey').value='';showKeyStatus();
+ $('#localModel').value=state.settings.models.ollama;$('#sourceDefault').value=state.settings.sfxSource;$('#verifyModeSetting').value=state.settings.verifyMode||'gate';$('#searchLimit').value=state.settings.maxSearches;$('#downloadLimit').value=state.settings.maxDownloads;
  $('#encryptionStatus').textContent=state.settings.encryptionAvailable?'✓ Key mã hóa Windows. Chỉ hiển thị trạng thái và phần đã che.':'Mã hóa Windows chưa sẵn sàng; không lưu key dạng văn bản.';
- $('#settingsMessage').textContent='';$('#settingsMessage').classList.remove('error');if(!$('#settingsDialog').open)$('#settingsDialog').showModal();controls();}catch(e){toast(e.message);}
+ $('#settingsMessage').textContent=keyBroken()?BROKEN_KEY+' Bấm “Xóa key lỗi để nhập lại”, dán key mới rồi bấm Lưu.':'';$('#settingsMessage').classList.toggle('error',keyBroken());if(!$('#settingsDialog').open)$('#settingsDialog').showModal();controls();}catch(e){toast(e.message);}
 }
 async function settingsTask(message,fn){$('#settingsMessage').textContent=message;$('#settingsMessage').classList.remove('error');return task(message,async()=>{try{await fn();}catch(e){$('#settingsMessage').textContent=e.message;$('#settingsMessage').classList.add('error');throw e;}});}
 $('#settingsButton').addEventListener('click',openSettings);
 $('#closeSettings').addEventListener('click',()=>$('#settingsDialog').close());
 $('#settingsDialog').addEventListener('close',()=>{$('#epidemicKey').value='';});
 $('#saveApiSettings').addEventListener('click',()=>settingsTask('Đang lưu Agent và mã hóa key…',async()=>{
- const input={provider:'ollama',models:{ollama:$('#localModel').value.trim()},sfxSource:$('#sourceDefault').value,maxSearches:Number($('#searchLimit').value),maxDownloads:Number($('#downloadLimit').value),useCache:$('#useCache').checked,keys:{epidemic:$('#epidemicKey').value}};
- const result=await api('settings:save',input);$('#epidemicKey').value='';applySettings(result);$('#epidemicKeyStatus').textContent=result.keys.epidemic.saved?result.keys.epidemic.mask:'Chưa có key';$('#settingsMessage').textContent='Đã lưu. Chưa chạy agent hoặc tải SFX.';
+ const input={provider:'ollama',models:{ollama:$('#localModel').value.trim()},sfxSource:$('#sourceDefault').value,maxSearches:Number($('#searchLimit').value),maxDownloads:Number($('#downloadLimit').value),verifyMode:$('#verifyModeSetting').value,useCache:$('#useCache').checked,keys:{epidemic:$('#epidemicKey').value}};
+ const result=await api('settings:save',input);$('#epidemicKey').value='';applySettings(result);showKeyStatus();$('#settingsMessage').textContent=keyBroken()?BROKEN_KEY:'Đã lưu. Bấm Kiểm tra key để xác thực với Epidemic.';
 }));
 $('#testEpidemic').addEventListener('click',()=>settingsTask('Đang xác thực MCP Epidemic…',async()=>{const result=await api('settings:test');$('#settingsMessage').textContent=result.message;}));
-$('#deleteEpidemic').addEventListener('click',()=>settingsTask('Đang xóa key Epidemic…',async()=>{applySettings(await api('settings:delete-key','epidemic'));$('#epidemicKey').value='';$('#epidemicKeyStatus').textContent='Chưa có key';$('#settingsMessage').textContent='Đã xóa key Epidemic.';}));
+$('#deleteEpidemic').addEventListener('click',()=>settingsTask('Đang xóa key Epidemic…',async()=>{applySettings(await api('settings:delete-key','epidemic'));$('#epidemicKey').value='';showKeyStatus();$('#settingsMessage').textContent='Đã xóa key Epidemic. Dán key mới vào ô Key rồi bấm Lưu.';setTimeout(()=>$('#epidemicKey').focus(),0);}));
 $('#refreshLocal').addEventListener('click',()=>settingsTask('Đang kiểm tra AI local…',async()=>{setAI(await api('vision:status'));$('#settingsMessage').textContent=state.localAvailable?'Đã đọc danh sách model local.':'AI local chưa sẵn sàng.';}));
 $('#model').addEventListener('change',()=>task('Lưu model local…',async()=>applySettings(await api('settings:save',{models:{ollama:$('#model').value.trim()}}))));
 $('#useCache').addEventListener('change',()=>{updatePlan();updateAutoPlan();api('settings:save',{useCache:$('#useCache').checked}).then(applySettings).catch(e=>toast(e.message));});
@@ -347,8 +377,9 @@ $('#analyzeAI').addEventListener('click', () => task('Đang phân tích hình �
 }));
 $('#cancel').addEventListener('click', async () => { try { await api('cancel'); $('#status').textContent = 'Đang dừng tác vụ…'; } catch (e) { toast(e.message); } });
 $('#export').addEventListener('click', () => task('Chuẩn bị xuất track âm thanh…', async () => {
-  if (state.events.some(e => !e.sfxId || !e.approved)) throw new Error('Có mốc chưa chọn SFX hoặc chưa duyệt. Hãy hoàn tất hoặc xóa mốc chưa dùng.');
-  const result = await api('export', { events: state.events, keepOriginal: $('#keepOriginal').checked }); if (!result) return;
+  const exportable = state.events.filter(e => e.sfxId);
+  if (exportable.some(e => !e.approved)) throw new Error('Có mốc có âm chưa duyệt. Hãy nghe và duyệt, hoặc xóa mốc đó.');
+  const result = await api('export', { events: exportable, keepOriginal: $('#keepOriginal').checked }); if (!result) return;
   state.output = result; $('#exportPath').textContent = result.output; $('#exportAudio').src = result.previewUrl; $('#exportResult').hidden = false; $('#exportResult').scrollIntoView({ block: 'nearest' }); $('#status').textContent = 'Đã xuất WAV và XML thử nghiệm. Đặt các WAV cùng điểm bắt đầu video.'; toast('Đã xuất xong. WAV là đầu ra chính; XML cần kiểm tra khi nhập Premiere.', true);
 }));
 $('#openOutput').addEventListener('click', () => { if (state.output) api('output:open', state.output.output).catch(e => toast(e.message)); });
@@ -373,6 +404,7 @@ document.addEventListener('click', async event => {
   const marker = event.target.closest('[data-select]'); if (marker) { selectEvent(marker.dataset.select); setInspector('marker'); return; }
   const del = event.target.closest('[data-delete]'); if (del && !state.busy) { state.events = state.events.filter(e => e.id !== del.dataset.delete); if (state.selected === del.dataset.delete) state.selected = state.events[0]?.id || null; changed(); renderEvents(); return; }
   const row = event.target.closest('.event'); if (row && row.dataset.id !== state.selected) selectEvent(row.dataset.id, !event.target.matches('input,select'));
+  const find = event.target.closest('[data-find]'); if (find) { await findSound(find.dataset.find); return; }
   const preview = event.target.closest('[data-preview]');
   if (preview) { if (state.page === 'edit') setInspector('sound', true); const asset = state.assets.get(preview.dataset.preview); await task('Chuẩn bị nghe thử SFX…', async () => { const audio = await api('asset:preview', asset.id); $('#audition').src = audio.url; $('#auditionName').textContent = asset.name + (audio.limited ? ' · 60 giây đầu' : ''); await $('#audition').play(); $('#status').textContent = 'Đang nghe thử SFX.'; }); }
   const use = event.target.closest('[data-use]');
@@ -431,6 +463,21 @@ window.foleyLiveAudioSmoke = async payload => {
   return {ok:!errors.length,errors,rmsOn,rmsOff,gainRatio,seekDiagnostic,originalAudioPreserved:true,physicalSpeakerListeningVerified:false,checks:['live SFX signal','original comparison while playing','mid-cue resume','pause and seek cancel old voices','playback speed sync','gain and trim edits without export','delete stops live cue','missing source is visible','unapproved cue stays unapproved','full clip selection','per-run budget keeps saved settings']};
 };
 
+// Premiere panel bridge: the main process names a clip; the Editor still reviews before anything goes back.
+window.foleyBridgeState=()=>({videoPath:state.video?.path||null,events:state.events.map(e=>({id:e.id,sfxId:e.sfxId,time:e.time,trimIn:e.trimIn,duration:e.duration,gainDb:e.gainDb,fadeMs:e.fadeMs,layer:e.layer,query:e.query,approved:e.approved===true}))});
+window.foley.onBridge(async message=>{
+ if(message?.action!=='open')return;
+ if(state.busy){toast('Premiere vừa gửi clip, nhưng app đang xử lý tác vụ khác. Chờ xong rồi bấm lại trong panel.');return;}
+ if(!canReplace())return;
+ await task('Đang mở clip từ Premiere…',async()=>{
+  const video=await api('bridge:video');setVideo(video);dirty();
+  if(Number.isFinite(message.start))$('#autoStart').value=String(Math.min(message.start,video.duration));
+  if(Number.isFinite(message.end))$('#autoEnd').value=String(Math.min(message.end,video.duration));
+  setPage('library',false);$('#status').textContent='Đã mở clip từ Premiere: '+video.name;
+ });
+ await updateAutoPlan();
+ if(message.run){if(!$('#autoSound').disabled)$('#autoSound').click();else toast('Đã mở clip từ Premiere nhưng chưa chạy được Agent: '+$('#autoPlan').textContent+' '+$('#autoLibrary').textContent);}
+});
 window.foleyShowPage=page=>setPage(page,false);
 window.foleyWorkflowLayout=()=>{const page=$('.workflow-page:not([hidden])'),host=$('.page-host');return {page:state.page,width:innerWidth,height:innerHeight,visiblePages:document.querySelectorAll('.workflow-page:not([hidden])').length,horizontalOverflow:document.documentElement.scrollWidth>innerWidth||host.scrollWidth>host.clientWidth+1||page.scrollWidth>page.clientWidth+1};};
 movePanel('previewPanel', 'videoPreviewMount');

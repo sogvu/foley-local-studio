@@ -11,7 +11,7 @@ async function main() {
   await fs.copyFile(path.join(root, 'package.json'), path.join(app, 'package.json'));
   await fs.cp(path.join(root, 'src'), path.join(app, 'src'), { recursive: true });
   await fs.cp(path.join(root, 'vendor'), path.join(app, 'vendor'), { recursive: true });
-  for (const name of ['README.md', 'THIRD-PARTY-NOTICES.txt']) await fs.copyFile(path.join(root, name), path.join(target, name));
+  for (const name of ['README.md', 'THIRD-PARTY-NOTICES.txt', 'HUONG-DAN.txt']) await fs.copyFile(path.join(root, name), path.join(target, name));
   await fs.rename(path.join(target, 'electron.exe'), path.join(target, 'Foley Local Studio.exe'));
   console.log(target);
 }

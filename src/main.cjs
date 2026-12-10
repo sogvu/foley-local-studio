@@ -12,12 +12,15 @@ const autoSound = require('./autosound.cjs');
 const { EpidemicClient } = require('./epidemic.cjs');
 const { PreviewCache } = require('./preview.cjs');
 const { serveMedia } = require('./media-protocol.cjs');
+const { indexLibraryEmbeddings } = require('./embedding-search.cjs');
+const { natural } = require('./sfx-policy.cjs');
+const { startBridge } = require('./premiere-bridge.cjs');
 const dataDir = process.env.FOLEY_DATA_DIR || (process.env.FOLEY_UI_SMOKE === '1' ? path.join(require('node:os').tmpdir(), 'FoleyLocalStudio-v02-ui-smoke') : path.join(process.env.LOCALAPPDATA || app.getPath('appData'), 'FoleyLocalStudio'));
 app.setPath('userData', path.join(dataDir, 'runtime'));
 app.setPath('crashDumps', path.join(dataDir, 'crashes'));
 protocol.registerSchemesAsPrivileged([{ scheme: 'foley-media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }]);
 let previewCache, previewWorker;
-let window, engine, settings, currentVideo = null, visionAbort = null, unsaved = false;
+let window, engine, settings, currentVideo = null, visionAbort = null, unsaved = false, bridge = null, bridgeVideo = null;
 const media = new Map();
 const html = pathToFileURL(path.join(__dirname, 'ui', 'index.html')).href;
 async function openDialog(options) {
@@ -69,14 +72,22 @@ app.whenReady().then(async () => {
     idle(); const result = await openDialog({ title: 'Chọn video', properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'avi', 'webm', 'm4v', 'mts', 'm2ts'] }] });
     if (result.canceled) return null; return engine.job(() => loadVideo(result.filePaths[0]));
   });
+  // The Premiere panel names a file through the local bridge; the renderer may load only that pending file.
+  handle('bridge:video', async () => { idle(); const file = bridgeVideo; bridgeVideo = null; if (!file) throw new Error('Không có clip nào đang chờ từ Premiere.'); return engine.job(() => loadVideo(file)); });
   handle('video:proxy', async () => engine.job(async () => ({ url: mediaUrl(await engine.proxy(requireVideo())) })));
   handle('video:scenes', async () => engine.job(() => engine.scenes(requireVideo())));
+  // Embeddings are an optional index: only new/changed eligible files are sent to the local model, one at a time.
+  // A missing model never fails the scan; the agent then searches by file names and tags.
+  const libraryEmbeddings = async () => {
+    try { const result = await indexLibraryEmbeddings(engine, { fetcher: apiFetch, eligible: natural }); engine.embeddingIndexError = ''; engine.embeddingIndexReady = engine.library; return result; }
+    catch (error) { if (engine.cancelled) throw error; engine.embeddingIndexError = error.message; return { error: 'Chưa lập được chỉ mục embedding (' + error.message.slice(0, 160) + '). Agent vẫn tìm theo tên/thẻ SFX; chạy "ollama pull nomic-embed-text" rồi bấm Cập nhật kho.' }; }
+  };
   handle('library:scan', async root => {
     idle(); if (!root) { const result = await openDialog({ title: 'Chọn thư mục SFX (chỉ đọc file nguồn)', properties: ['openDirectory'] }); if (result.canceled) return null; root = result.filePaths[0]; }
     if (typeof root !== 'string' || root.length > 2000) throw new Error('Đường dẫn thư mục không hợp lệ.');
     const resolved = path.resolve(root), known = engine.roots.find(folder => path.resolve(folder).toLowerCase() === resolved.toLowerCase());
     if (known) return { alreadySaved: true, count: engine.libraryInfo().roots.find(item => item.path === known)?.count || 0, total: engine.library.length, errors: [], roots: engine.roots };
-    return engine.job(() => engine.scan(root));
+    return engine.job(async () => ({ ...(await engine.scan(root)), embeddings: await libraryEmbeddings() }));
   });
   handle('library:refresh', async root => engine.job(async () => {
     const folders = root ? engine.roots.filter(folder => folder === root) : [...engine.roots];
@@ -86,7 +97,7 @@ app.whenReady().then(async () => {
       try { const update = await engine.scan(folder); updates.push(update); errors.push(...update.errors); }
       catch (error) { if (engine.cancelled) throw error; errors.push({ path: folder, error: error.message }); }
     }
-    return { total: engine.library.length, added: updates.reduce((n, u) => n + u.added, 0), updated: updates.reduce((n, u) => n + u.updated, 0), unchanged: updates.reduce((n, u) => n + u.unchanged, 0), removed: updates.reduce((n, u) => n + u.removed, 0), errors };
+    return { embeddings: await libraryEmbeddings(), total: engine.library.length, added: updates.reduce((n, u) => n + u.added, 0), updated: updates.reduce((n, u) => n + u.updated, 0), unchanged: updates.reduce((n, u) => n + u.unchanged, 0), removed: updates.reduce((n, u) => n + u.removed, 0), errors };
   }));
   handle('library:search', async query => searchLibrary(engine.library, String(query || '').slice(0, 500)).map(uiAsset));
   handle('library:tags', async (assetId, tags) => { idle(); return uiAsset(await engine.tags(String(assetId), tags)); });
@@ -104,7 +115,7 @@ app.whenReady().then(async () => {
     return events.map(e => ({ id: e.id, candidates: String(e.query || '').trim() ? searchLibrary(engine.library, String(e.query), 3).map(uiAsset) : [] }));
   });
   handle('vision:status',()=>vision.localModels(apiFetch));
-  const aiOptions = options => {if(options?.provider&&options.provider!=='ollama')throw Error('Ứng dụng chỉ dùng AI local.');return {...options,provider:'ollama',model:options?.model||settings.value.models.ollama,sfxSource:options?.sfxSource||settings.value.sfxSource,maxSearches:options?.maxSearches??settings.value.maxSearches,maxDownloads:options?.maxDownloads??settings.value.maxDownloads,useCache:options?.useCache??settings.value.useCache};};
+  const aiOptions = options => {if(options?.provider&&options.provider!=='ollama')throw Error('Ứng dụng chỉ dùng AI local.');return {...options,provider:'ollama',model:options?.model||settings.value.models.ollama,sfxSource:options?.sfxSource||settings.value.sfxSource,maxSearches:options?.maxSearches??settings.value.maxSearches,maxDownloads:options?.maxDownloads??settings.value.maxDownloads,useCache:options?.useCache??settings.value.useCache,verifyMode:options?.verifyMode??settings.value.verifyMode};};
   handle('vision:plan', async options => {const input=aiOptions(options);return vision.publicPlan(await vision.plan(requireVideo(), input), input.maxRequests);});
   handle('autosound:plan', options => autoSound.plan(engine, requireVideo(), aiOptions(options)));
   handle('autosound:run', options => engine.job(async () => {
@@ -114,6 +125,15 @@ app.whenReady().then(async () => {
       
       const key = input.sfxSource==='local'||!settings.keys.epidemic?null:await settings.getKey('epidemic');
       const result = await autoSound.analyze(engine, requireVideo(), input, visionAbort.signal, { key, fetcher: apiFetch });
+      return { ...result, assets: result.assets.map(uiAsset) };
+    } finally { visionAbort = null; }
+  }));
+  handle('autosound:event', (event, options) => engine.job(async () => {
+    visionAbort = new AbortController();
+    try {
+      const input = aiOptions(options);
+      const key = input.sfxSource==='local'||!settings.keys.epidemic?null:await settings.getKey('epidemic');
+      const result = await autoSound.findForEvent(engine, requireVideo(), event, input, visionAbort.signal, { key, fetcher: apiFetch });
       return { ...result, assets: result.assets.map(uiAsset) };
     } finally { visionAbort = null; }
   }));
@@ -193,6 +213,24 @@ app.whenReady().then(async () => {
     }
   });
   await window.loadFile(path.join(__dirname, 'ui', 'index.html'));
+  const bridgeHandlers = {
+    status: () => ({ app: 'Foley Local Studio', version: app.getVersion(), busy: engine.busy, video: currentVideo ? { name: currentVideo.name, path: currentVideo.path, duration: currentVideo.duration } : null }),
+    open: async input => {
+      if (engine.busy) throw Object.assign(new Error('Foley Local Studio đang xử lý tác vụ khác. Chờ xong hoặc bấm Hủy tác vụ trong app rồi thử lại.'), { status: 409 });
+      bridgeVideo = input.path; window.webContents.send('bridge', { action: 'open', start: input.start, end: input.end, run: input.run });
+      if (window.isMinimized()) window.restore(); window.show(); window.focus(); return { accepted: true };
+    },
+    cues: async () => {
+      if (engine.busy) throw Object.assign(new Error('Foley Local Studio đang xử lý tác vụ khác. Chờ xong rồi thử lại.'), { status: 409 });
+      const view = await window.webContents.executeJavaScript('window.foleyBridgeState()', true);
+      if (!currentVideo || view.videoPath !== currentVideo.path) throw Object.assign(new Error('Chưa mở video trong Foley Local Studio.'), { status: 409 });
+      const withSound = view.events.filter(e => e.sfxId), approved = withSound.filter(e => e.approved);
+      if (!approved.length) throw Object.assign(new Error(withSound.length ? `Có ${withSound.length} mốc chưa duyệt. Nghe và tích Đã duyệt trong Foley trước khi đưa vào timeline.` : 'Chưa có mốc nào có âm. Chạy Agent hoặc chọn SFX trong Foley trước.'), { status: 409 });
+      const rendered = await engine.job(() => engine.renderCues(currentVideo, approved, path.join(dataDir, 'premiere')));
+      return { video: { name: currentVideo.name, path: currentVideo.path, duration: currentVideo.duration }, cues: rendered.cues, output: rendered.output, skippedUnapproved: withSound.length - approved.length, skippedNoSound: view.events.length - withSound.length };
+    }
+  };
+  bridge = await startBridge({ dataDir, port: process.env.FOLEY_UI_SMOKE === '1' ? 0 : undefined, handlers: bridgeHandlers }).catch(error => { console.error('Premiere bridge:', error.message); return null; });
   if (process.env.FOLEY_UI_SMOKE === '1') {
     const smokeDir = path.join(dataDir, 'ui-smoke'); await fs.mkdir(smokeDir, { recursive: true });
     await new Promise(resolve => setTimeout(resolve, 1000));
@@ -215,6 +253,27 @@ app.whenReady().then(async () => {
     console.log('UI smoke: liveAudio');
     state.liveAudio=await window.webContents.executeJavaScript(`window.foleyLiveAudioSmoke(${JSON.stringify(livePayload)})`,true);
     state.ok=state.ok&&state.liveAudio.ok;
+    console.log('UI smoke: walkthrough');
+    state.walkthrough=await window.webContents.executeJavaScript('window.foleyWalkthrough()',true);
+    for(const stem of state.walkthrough.stems){const p=await engine.probe(stem);if(p.channels!==2||p.sampleRate!==48000||p.audioCodec!=='pcm_s24le'){state.walkthrough.ok=false;state.walkthrough.errors.push('Stem format '+path.basename(stem));}}
+    state.ok=state.ok&&state.walkthrough.ok&&!state.walkthrough.unexplained.length;
+    console.log('UI smoke: premiere bridge');
+    state.bridge=await (async()=>{const errors=[],check=(ok,m)=>{if(!ok)errors.push(m);};
+      if(!bridge)return {ok:false,errors:['bridge not started']};
+      const call=async(method,url,body,token=bridge.token)=>{const r=await fetch(`http://127.0.0.1:${bridge.port}${url}`,{method,headers:{'X-Foley-Token':token,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});return {status:r.status,json:await r.json()};};
+      check((await call('GET','/status',null,'wrong')).status===401,'token required');
+      const demoVideo=path.join(dataDir,'demo','Video-demo-6-giay.mp4');
+      await window.webContents.executeJavaScript('state.events=[];state.dirty=false;renderEvents();dirty(false);true');
+      const opened=await call('POST','/open',{path:demoVideo,start:0,end:6,run:true});check(opened.status===200,'open accepted '+JSON.stringify(opened.json));
+      const until=async(test,label)=>{const end=Date.now()+60000;while(!(await test())){if(Date.now()>end)throw Error('bridge smoke timeout '+label);await new Promise(r=>setTimeout(r,100));}};
+      await until(async()=>(await window.webContents.executeJavaScript('!state.busy&&state.video?.path&&state.events.length>0')),'agent cues');
+      const pending=await call('POST','/cues',{});check(pending.status===409&&/chưa duyệt/.test(pending.json.error),'unapproved cues are not sent to Premiere');
+      await window.webContents.executeJavaScript('state.events.forEach(e=>{if(e.sfxId)e.approved=true});renderEvents();true');
+      const cues=await call('POST','/cues',{});check(cues.status===200&&cues.json.value.cues.length>0,'approved cues rendered '+JSON.stringify(cues.json).slice(0,200));
+      for(const cue of cues.json.value?.cues||[]){const p=await engine.probe(cue.file);check(p.channels===2&&p.sampleRate===48000&&p.audioCodec==='pcm_s24le','cue wav format');}
+      await window.webContents.executeJavaScript('state.events.forEach(e=>e.approved=false);dirty(false);true');
+      return {ok:!errors.length,errors,cues:cues.json.value?.cues?.length||0};})().catch(e=>({ok:false,errors:[e.message]}));
+    state.ok=state.ok&&state.bridge.ok;
     await new Promise(resolve => setTimeout(resolve, 400));
     await window.webContents.executeJavaScript('document.querySelector("#openAnalysis").click()');
     await new Promise(resolve => setTimeout(resolve, 200));
@@ -269,4 +328,4 @@ app.whenReady().then(async () => {
   if (process.env.FOLEY_UI_SMOKE === '1') { const smokeDir = path.join(dataDir, 'ui-smoke'); await fs.mkdir(smokeDir, { recursive: true }); await fs.writeFile(path.join(smokeDir, 'result.json'), JSON.stringify({ ok: false, error: error.message }, null, 2)); app.exit(1); return; }
   await dialog.showMessageBox({ type: 'error', title: 'Foley Local Studio', message: error.message }); app.quit();
 });
-app.on('window-all-closed', () => { previewCache?.invalidate(); engine?.cancel(); visionAbort?.abort(); app.quit(); });
+app.on('window-all-closed', () => { bridge?.close().catch(() => {}); previewCache?.invalidate(); engine?.cancel(); visionAbort?.abort(); app.quit(); });

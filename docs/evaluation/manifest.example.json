@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "clips": [
+    {
+      "id": "contact-door-01",
+      "path": "D:/Clips/Eval/door-01.mp4",
+      "duration": 14.0,
+      "category": "contact",
+      "events": [
+        { "start": 3.2, "end": 4.0, "note": "tay đóng cửa gỗ, có tiếng va" }
+      ],
+      "negatives": [
+        { "start": 9.0, "end": 14.0, "note": "nhân vật đứng yên, không tiếp xúc" }
+      ]
+    },
+    {
+      "id": "silent-cat-01",
+      "path": "D:/Clips/Eval/cat-01.mp4",
+      "duration": 12.0,
+      "category": "silent",
+      "events": [],
+      "negatives": [
+        { "start": 0.0, "end": 12.0, "note": "mèo nhìn quanh, không chạm vật" }
+      ]
+    }
+  ]
+}

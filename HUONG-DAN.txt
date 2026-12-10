@@ -1,0 +1,63 @@
+FOLEY LOCAL STUDIO 0.6.0-preview.5 — HƯỚNG DẪN NHANH
+=====================================================
+
+Ứng dụng dựng thêm Foley/SFX cho video: AI trên máy xem hình, tìm hành động có tiếp xúc
+(bước chân, va chạm, té nước…), chọn SFX từ kho của anh/chị hoặc Epidemic Sound, gắn vào
+đúng thời điểm. Đây là dựng thêm âm phù hợp với hình, KHÔNG khôi phục âm gốc đã mất.
+
+1. CÀI MỘT LẦN
+--------------
+a) Cài Ollama (AI chạy trên máy): https://ollama.com/download
+b) Mở PowerShell, tải 2 model (khoảng 2 GB, chỉ tải một lần):
+     ollama pull qwen3-vl:2b-instruct
+     ollama pull nomic-embed-text
+c) Giải nén file ZIP vào một thư mục (ví dụ D:\Foley Local Studio). Không chạy trực tiếp
+   trong file ZIP.
+
+2. MỞ ỨNG DỤNG
+--------------
+Mở "Foley Local Studio.exe" trong thư mục đã giải nén. Dữ liệu (kho đã ghi nhớ, cài đặt,
+key mã hóa, cache) nằm ở %LOCALAPPDATA%\FoleyLocalStudio, không nằm trong thư mục app.
+
+3. CÀI ĐẶT LẦN ĐẦU
+------------------
+- Kho SFX: ở bước "AI chọn SFX", bấm "Kho đã lưu" rồi thêm thư mục SFX của anh/chị. Lần đầu
+  quét có thể mất vài phút với vài nghìn file; các lần sau chỉ cập nhật file mới hoặc đổi.
+- Key Epidemic (nếu dùng): bấm "⚙ AI local & Epidemic" → dán key → "Lưu Agent & Epidemic"
+  → "Kiểm tra kết nối MCP". Key được mã hóa
+  bằng tài khoản Windows, chỉ hiện phần đã che. Không gửi key qua chat/email.
+  Nếu báo "Key đã lưu không giải mã được…", bấm "Xóa key lỗi để nhập lại" rồi dán lại.
+- Giới hạn Epidemic mỗi lần chạy: mặc định tối đa 10 lượt tìm, 5 file tải mới. File đã
+  tải được dùng lại, không tải lại.
+
+4. CÁCH LÀM VIỆC (4 BƯỚC)
+------------------------
+Video → AI chọn SFX → Nghe & chỉnh → Xuất Premiere
+
+1) Video: chọn video trên máy. Video nặng có thể bấm "Tạo bản xem nhẹ".
+2) AI chọn SFX: chọn nguồn (Chỉ kho local / Epidemic Sound / Kho local + Epidemic), bấm
+   "✦ Agent tự tìm & gắn SFX". Có thể bấm "Hủy tác vụ"; phần đã xong được giữ lại.
+3) Nghe & chỉnh: bấm "▶ Phát bản dựng" để nghe video kèm SFX; công tắc âm thêm BẬT/TẮT
+   để so với âm gốc. Mỗi mốc chỉnh được thời điểm, âm lượng, cắt đầu, độ dài, thay hoặc
+   xóa SFX. Mốc AI gắn luôn ở trạng thái "Cần duyệt"; nghe xong mới tích "Đã duyệt".
+   - Nhãn "Khung hình: nghi sai / chưa rõ" là gợi ý ưu tiên nghe, không phải kết luận.
+   - Mốc "chưa có âm": AI thấy hành động nhưng chưa có SFX phù hợp. Bấm
+     "✦ Tìm âm cho mốc này", chọn file ở danh sách bên cạnh, hoặc xóa nếu mốc sai.
+     Mốc chưa có âm không được xuất.
+   - Bấm "Lưu dự án" để giữ chỉnh sửa; mở lại bằng "Mở dự án".
+4) Xuất Premiere: khi các mốc có âm đã duyệt, bấm "Chọn thư mục & xuất âm thanh".
+   Ứng dụng tạo một thư mục mới gồm:
+     A1_Am-goc.wav, A2_Foley.wav, A3_SFX.wav  — các lớp WAV stereo 24-bit / 48 kHz,
+       cùng thời lượng và điểm bắt đầu với video: kéo vào Premiere, đặt ở 00:00.
+     Nghe-thu_Tong-hop.wav — bản trộn để nghe nhanh.
+     Danh-sach-SFX.csv, Premiere_Thu-nghiem.xml, project.foley.json.
+
+5. GIỚI HẠN CẦN BIẾT
+--------------------
+- AI có thể sai: bỏ sót hành động, hoặc đặt mốc khi không có tiếp xúc. Luôn nghe trước
+  khi xuất. Ứng dụng ưu tiên ít âm, đúng hành động; khi không đủ căn cứ thì bỏ qua.
+- Tốc độ trên máy i5-12400F + GTX 1650 4 GB: khoảng 4–8 lần thời lượng video
+  (mỗi đoạn 8 giây mất khoảng 30–60 giây). Lần đầu còn thêm thời gian quét kho SFX.
+- Kho local cần có SFX tiếp xúc thật (bước chân, va chạm…); nhạc, meme, voice bị loại.
+- XML Premiere là bản thử nghiệm; WAV là đầu ra chính.
+- Bản preview: chưa ký số, Windows có thể hỏi xác nhận khi mở lần đầu.

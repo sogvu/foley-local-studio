@@ -20,7 +20,16 @@ async function download(url, file, expected) {
   if (hash.digest('hex') !== expected) throw new Error(`SHA256 mismatch: ${file}`);
   await fs.rename(`${file}.part`, file); console.log(`Verified: ${path.basename(file)}`);
 }
-function unpack(archive, dir) { return new Promise((resolve, reject) => { const p = spawn('tar.exe', ['-xf', archive, '-C', dir], { windowsHide: true, stdio: 'inherit', shell: false }); p.on('error', reject); p.on('close', code => code ? reject(new Error(`tar exit ${code}`)) : resolve()); }); }
+// Windows tar.exe (bsdtar) cannot open absolute paths containing non-ASCII characters such as
+// "C:\Dự Án". Run it from the archive's folder and pass only relative paths.
+function unpack(archive, dir) {
+  const cwd = path.dirname(path.resolve(archive));
+  const target = path.relative(cwd, path.resolve(dir)) || '.';
+  return new Promise((resolve, reject) => {
+    const p = spawn('tar.exe', ['-xf', path.basename(archive), '-C', target], { cwd, windowsHide: true, stdio: 'inherit', shell: false });
+    p.on('error', reject); p.on('close', code => code ? reject(new Error(`tar exit ${code}`)) : resolve());
+  });
+}
 async function main() {
   await fs.mkdir(cache, { recursive: true });
   const electronBase = `https://github.com/electron/electron/releases/download/v${electronVersion}`;
@@ -50,4 +59,4 @@ async function main() {
   console.log('Local runtime ready. Run node scripts/run.cjs');
 }
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { electronVersion };
+module.exports = { electronVersion, unpack };

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Hướng dẫn sử dụng (tiếng Việt)
+    url: https://github.com/sogvu/foley-local-studio/blob/main/docs/USER_GUIDE.vi.md
+    about: Kiểm tra cài đặt, AI local, nguồn SFX và xuất Premiere trước khi báo lỗi.
