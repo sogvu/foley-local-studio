@@ -4,7 +4,7 @@ const MAX_API_REQUESTS=10000;
 const UNUSABLE_KEY='Key đã lưu không giải mã được trên tài khoản Windows này — hãy xóa và nhập lại trong Cài đặt.';
 const gemini=require('./gemini.cjs');
 const KEY_PROVIDERS=['epidemic','gemini'];
-const DEFAULTS=Object.freeze({provider:'ollama',visionProvider:'ollama',models:{ollama:'qwen3-vl:2b-instruct',embedding:'nomic-embed-text',gemini:gemini.DEFAULT_MODEL},...Object.fromEntries(Object.entries(gemini.LIMITS).map(([k,v])=>[k,v.def])),maxRequests:5,useCache:true,verifyMode:'motion',sfxSource:'epidemic',maxSearches:10,maxDownloads:5,loudnessTarget:-23,audioFeaturesVersion:'v1',materialFadeProfiles:{wood:{attackMs:5,decayMs:40,curve:'equal-power'},metal:{attackMs:15,decayMs:80,curve:'equal-power'},stone:{attackMs:10,decayMs:60,curve:'equal-power'},glass:{attackMs:5,decayMs:30,curve:'equal-power'},cloth:{attackMs:20,decayMs:100,curve:'equal-power'},water:{attackMs:30,decayMs:150,curve:'equal-power'},flesh:{attackMs:10,decayMs:50,curve:'equal-power'},generic:{attackMs:10,decayMs:50,curve:'equal-power'}}});
+const DEFAULTS=Object.freeze({provider:'ollama',visionProvider:'ollama',models:{ollama:'qwen3-vl:2b-instruct',embedding:'nomic-embed-text',gemini:gemini.DEFAULT_MODEL,geminiFallback:gemini.DEFAULT_FALLBACK},...Object.fromEntries(Object.entries(gemini.LIMITS).map(([k,v])=>[k,v.def])),maxRequests:5,useCache:true,verifyMode:'motion',sfxSource:'epidemic',maxSearches:10,maxDownloads:5,loudnessTarget:-23,audioFeaturesVersion:'v1',materialFadeProfiles:{wood:{attackMs:5,decayMs:40,curve:'equal-power'},metal:{attackMs:15,decayMs:80,curve:'equal-power'},stone:{attackMs:10,decayMs:60,curve:'equal-power'},glass:{attackMs:5,decayMs:30,curve:'equal-power'},cloth:{attackMs:20,decayMs:100,curve:'equal-power'},water:{attackMs:30,decayMs:150,curve:'equal-power'},flesh:{attackMs:10,decayMs:50,curve:'equal-power'},generic:{attackMs:10,decayMs:50,curve:'equal-power'}}});
 function modelName(value,provider='ollama'){if(provider!=='ollama')throw Error('Ứng dụng chỉ dùng AI local.');const model=String(value||'').trim();if(!/^[a-zA-Z0-9][a-zA-Z0-9._:\/-]{0,149}$/.test(model)||/cloud|:\/\/|\.\./i.test(model))throw Error('Chọn model local hợp lệ, không dùng model cloud.');return model;}
 async function atomicJson(file,value){await fs.mkdir(path.dirname(file),{recursive:true});const temp=file+'.'+crypto.randomUUID()+'.tmp';try{await fs.writeFile(temp,JSON.stringify(value,null,2),{mode:0o600});await require('./utils.cjs').replaceFile(temp,file);}finally{await fs.rm(temp,{force:true}).catch(()=>{});}}
 function limitOk(value,l){return typeof value==='number'&&Number.isFinite(value)&&(!l.integer||Number.isInteger(value))&&value>=l.min&&value<=l.max;}
@@ -19,6 +19,7 @@ class Settings {
    if(['local','epidemic','combined'].includes(raw.sfxSource))this.value.sfxSource=raw.sfxSource;
    if(['ollama','gemini'].includes(raw.visionProvider))this.value.visionProvider=raw.visionProvider;
    try{if(raw.models?.gemini&&raw.visionProvider)this.value.models.gemini=gemini.geminiModelName(raw.models.gemini);}catch{}
+   if(raw.models?.geminiFallback==='')this.value.models.geminiFallback='';else try{if(raw.models?.geminiFallback)this.value.models.geminiFallback=gemini.geminiModelName(raw.models.geminiFallback);}catch{}
    for(const [name,l] of Object.entries(gemini.LIMITS))if(limitOk(raw[name],l))this.value[name]=raw[name];
    // Since 0.6.0-preview.3 the default only keeps cues the frame check confirmed. An old stored 'label' was the
    // previous default, not a choice: only an explicit choice (saved from 0.6.0-preview.3 on) keeps 'label'.
@@ -55,6 +56,7 @@ class Settings {
   if(input.useCache!==undefined)next.useCache=input.useCache===true;
   if(input.visionProvider!==undefined){if(!['ollama','gemini'].includes(input.visionProvider))throw Error('AI xem video phải là Ollama hoặc Gemini.');next.visionProvider=input.visionProvider;}
   if(input.models?.gemini!==undefined)next.models.gemini=gemini.geminiModelName(input.models.gemini);
+  if(input.models?.geminiFallback!==undefined)next.models.geminiFallback=String(input.models.geminiFallback).trim()===''?'':gemini.geminiModelName(input.models.geminiFallback);
   for(const [name,l] of Object.entries(gemini.LIMITS))if(input[name]!==undefined){if(!limitOk(input[name],l))throw Error('Giới hạn '+name+' phải từ '+l.min+' đến '+l.max+'.');next[name]=input[name];}
   let keysChanged=false;
   for(const provider of KEY_PROVIDERS){const raw=input.keys?.[provider];if(raw===undefined||raw==='')continue;const name=provider==='gemini'?'Gemini':'Epidemic';if(typeof raw!=='string'||raw.trim().length<16||raw.trim().length>512||/\s/.test(raw.trim()))throw Error('Key '+name+' không hợp lệ.');if(!await this.protection.available())throw Error('Mã hóa Windows chưa sẵn sàng.');const encrypted=await this.protection.encrypt(raw.trim());keys[provider]={encrypted:Buffer.from(encrypted).toString('base64'),tail:raw.trim().slice(-4)};keysChanged=true;}

@@ -84,3 +84,21 @@ test('a failure after the first segment keeps finished segments (no automatic re
   geminiDescribe:async()=>{if(++calls>1)throw Error('Gemini báo vượt hạn mức (HTTP 429).');return {text:JSON.stringify({events:[entry()]}),usage:{}};}});
  assert.equal(calls,2);assert.equal(r.partial,true);assert.equal(r.events.length,1);assert.match(r.warning,/429/);
 });
+
+test('503 on the primary model makes exactly one attempt on the fallback; other errors do not',async t=>{
+ const dir=await tmp(t,'fallback'),file=path.join(dir,'clip.mp4');await fs.writeFile(file,Buffer.from('fake'));const urls=[];
+ const ok=JSON.stringify({candidates:[{content:{parts:[{text:'{"events":[]}'}]}}],usageMetadata:{promptTokenCount:100}});
+ const flaky=async url=>{urls.push(url);return url.includes('hydrogen')?new Response('{}',{status:503}):new Response(ok);};
+ const out=await gemini.describe({key:FAKE_KEY,model:'gemini-4-hydrogen',fallback:'gemini-3.8-flash',file,duration:10,fps:5,fetcher:flaky});
+ assert.equal(urls.length,2);assert.match(urls[1],/gemini-3\.8-flash/);assert.equal(out.model,'gemini-3.8-flash');assert.equal(out.fallbackFrom,'gemini-4-hydrogen');
+ urls.length=0;await assert.rejects(gemini.describe({key:FAKE_KEY,model:'gemini-4-hydrogen',fallback:'',file,duration:10,fps:5,fetcher:flaky}),/quá tải/);assert.equal(urls.length,1);
+ urls.length=0;await assert.rejects(gemini.describe({key:FAKE_KEY,model:'gemini-4-hydrogen',fallback:'gemini-3.8-flash',file,duration:10,fps:5,fetcher:async u=>{urls.push(u);return new Response('{}',{status:503});}}),/quá tải/);assert.equal(urls.length,2);
+ urls.length=0;await assert.rejects(gemini.describe({key:FAKE_KEY,model:'gemini-4-hydrogen',fallback:'gemini-3.8-flash',file,duration:10,fps:5,fetcher:async u=>{urls.push(u);return new Response('{}',{status:429});}}),/429/);assert.equal(urls.length,1);
+});
+
+test('Gemini SFX choice sends metadata only and its pick is validated against the shortlist',async()=>{
+ let body;const candidates=[{id:'a1',name:'Body fall on grass',tags:'impact grass',duration:2,path:'D:/secret/a1.wav'},{id:'a2',name:'Dog paws wood floor',tags:'dog wood',duration:3,path:'D:/secret/a2.wav'}];
+ const out=await gemini.chooseSfx({key:FAKE_KEY,model:'gemini-4-hydrogen',event:{query:'person falls on grass',subject:'man',surface:'grass'},candidates,
+  fetcher:async(_u,init)=>{body=init.body;return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({assetId:'a1',confidence:.9,trimIn:0,duration:1.2,reason:'khớp'})}]}}]});}});
+ assert.ok(!body.includes('D:/secret'));assert.ok(!body.includes('inline_data'));assert.match(body,/Body fall on grass/);assert.equal(JSON.parse(out.text).assetId,'a1');
+});

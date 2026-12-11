@@ -77,7 +77,7 @@ function cachedEvents(raw, segment, mode = 'label') {
 
 function validateRange(video,options){const start=Number(options.start??0),end=Number(options.end??video.duration);if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>video.duration||end<=start)throw Error('Khoảng video không hợp lệ.');
   const provider=options.provider||'ollama';if(!['ollama','gemini'].includes(provider))throw Error('AI xem video phải là Ollama hoặc Gemini.');
-  if(provider==='gemini')return {start,end,provider,model:gemini.geminiModelName(options.geminiModel||gemini.DEFAULT_MODEL)};
+  if(provider==='gemini')return {start,end,provider,model:gemini.geminiModelName(options.geminiModel||gemini.DEFAULT_MODEL),fallback:options.geminiFallback?gemini.geminiModelName(options.geminiFallback):''};
   return {start,end,provider:'ollama',model:modelName(options.model||'qwen3-vl:2b-instruct')};}
 function limit(options,name){const l=gemini.LIMITS[name],v=options[name];return typeof v==='number'&&Number.isFinite(v)&&v>=l.min&&v<=l.max?v:l.def;}
 function cacheKey(video,model,start,duration,settings){return crypto.createHash('sha256').update(JSON.stringify(settings.provider==='gemini'?[GEMINI_PROMPT_VERSION,video.key,model,start,duration,settings.fps]:[PROMPT_VERSION,video.key,model,start,duration,settings.frames,settings.shortSide])).digest('hex');}
@@ -120,6 +120,7 @@ function geminiEvents(list, segment) {
     const [cue] = parseSuggestions(JSON.stringify({events: [{...entry, layer: 'foley'}]}), segment.start, segment.duration);
     kept.push({...cue, id: segment.key.slice(0, 20) + '-g' + index, visibleCause: true, confidence: entry.confidence, kind: 'contact',
       subject: text(entry.subject, 80), action: text(entry.action, 80), surface: text(entry.surface, 80), evidence: text(entry.evidence, 200), analysisSource: 'Gemini', approved: false});
+    if (segment.modelUsed) kept.at(-1).analysisSource = 'Gemini (' + segment.modelUsed + ')';
   }
   return {kept, rejected};
 }
@@ -285,11 +286,11 @@ async function analyzeGemini(engine,video,p,signal,dependencies){
       engine.progress('Gemini: xem '+s.start.toFixed(1)+'–'+(s.start+s.duration).toFixed(1)+' giây ('+(completed+1)+'/'+p.segments.length+')',completed/p.segments.length*60);
       const file=await (dependencies.geminiProxy||gemini.proxy)(engine,video,s);
       if(engine.cancelled||signal.aborted)throw Error('Đã hủy phân tích Gemini.');
-      const out=await (dependencies.geminiDescribe||gemini.describe)({key:dependencies.geminiKey,model:p.model,file,duration:s.duration,fps:p.fps,fetcher:dependencies.fetcher,signal});
-      const usd=gemini.actualUsd(p.model,out.usage);usage.requests++;usage.usd=Math.round((usage.usd+usd)*10000)/10000;
+      const out=await (dependencies.geminiDescribe||gemini.describe)({key:dependencies.geminiKey,model:p.model,fallback:p.fallback,file,duration:s.duration,fps:p.fps,fetcher:dependencies.fetcher,signal});
+      const usd=gemini.actualUsd(out.model||p.model,out.usage);if(out.fallbackFrom)usage.fallbacks=(usage.fallbacks||0)+1;usage.requests++;usage.usd=Math.round((usage.usd+usd)*10000)/10000;
       usage.inputTokens+=out.usage.promptTokenCount||0;usage.outputTokens+=(out.usage.candidatesTokenCount||0)+(out.usage.thoughtsTokenCount||0);usage.totalTokens+=out.usage.totalTokenCount||0;
       await gemini.recordUsage(engine.dataDir,video.key,usd);
-      const found=geminiEvents(gemini.entries(out.text),s);usage.candidates+=found.kept.length+found.rejected.length;rejected.push(...found.rejected);
+      s.modelUsed=out.fallbackFrom?out.model:'';const found=geminiEvents(gemini.entries(out.text),s);usage.candidates+=found.kept.length+found.rejected.length;rejected.push(...found.rejected);
       for(const candidate of found.kept){
         if(engine.cancelled||signal.aborted)throw Error('Đã hủy phân tích Gemini.');
         let m=null;try{m=await (dependencies.motion||motionAt)(engine,video,candidate.time,{searchBefore:.3,searchAfter:.3});}catch{m=null;}usage.verifyCalls++;
@@ -302,7 +303,7 @@ async function analyzeGemini(engine,video,p,signal,dependencies){
       events.push(...found.kept);completed++;
     }
     await saveUsage(engine,{provider:'gemini',model:p.model,...usage});
-    return {events,rejected,usage,provider:'gemini',model:p.model,partial:false,verifyMode:'gemini',note:'Gemini xem video kèm âm gốc; mốc được khớp với chuyển động trong hình khi có. Chi phí thật lần này ~$'+usage.usd.toFixed(3)+'. Âm gắn vẫn cần nghe duyệt.'};
+    return {events,rejected,usage,provider:'gemini',model:p.model,partial:false,verifyMode:'gemini',note:'Gemini xem video kèm âm gốc; mốc được khớp với chuyển động trong hình khi có. Chi phí thật lần này ~$'+usage.usd.toFixed(3)+'.'+(usage.fallbacks?' '+usage.fallbacks+' đoạn dùng model dự phòng '+p.fallback+' vì '+p.model+' quá tải.':'')+' Âm gắn vẫn cần nghe duyệt.'};
   }catch(error){
     if(completed)return {events,rejected,usage,provider:'gemini',model:p.model,partial:true,warning:error.message+' Đã giữ '+completed+'/'+p.segments.length+' đoạn.',note:'Chạy lại để tiếp tục; đoạn đã xong lấy từ cache, không tính phí lại.'};
     throw error;
