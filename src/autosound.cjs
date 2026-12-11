@@ -152,7 +152,7 @@ async function analyze(engine,video,options,signal,dependencies={}){
  for(const miss of unmatched){const source=byId.get(miss.id);if(!source||miss.duplicate||(!dependencies.editorChosen&&!vision.validContactEvent(source,video.duration)))continue;
   placeholders.push(placeholder(source,miss.reason));}
  await vision.saveUsage(engine,{provider:'ollama',source:budget.source,...usage,partial}).catch(()=>{});
- return {events,placeholders,assets:[...new Map(assets.map(a=>[a.id,a])).values()],unmatched,rejected:analyzed.rejected||[],detected:analyzed.events.length,matched:events.length,usage,partial,warning,provider:'ollama',model:options.model,note:'AI xem hình trên máy; Epidemic chỉ nhận mô tả âm. Lựa chọn dựa trên hình/metadata và căn onset, chưa phải nghe duyệt chất lượng.'};
+ return {events,placeholders,assets:[...new Map(assets.map(a=>[a.id,a])).values()],unmatched,rejected:analyzed.rejected||[],detected:analyzed.events.length,matched:events.length,usage,partial,warning,provider:analyzed.provider||'ollama',model:analyzed.provider==='gemini'?analyzed.model:options.model,note:(analyzed.provider==='gemini'?'Gemini xem video kèm âm gốc (chi phí lần này ~$'+(analyzed.usage?.usd||0).toFixed(3)+'); chọn file SFX bằng AI local.':'AI xem hình trên máy;')+' Epidemic chỉ nhận mô tả âm. Lựa chọn dựa trên hình/metadata và căn onset, chưa phải nghe duyệt chất lượng.'};
 }
 function placeholder(event,reason){
  const keep=['id','time','query','layer','frame','subject','action','surface','evidence','confidence','verificationStatus','verification','analysisSource'];
