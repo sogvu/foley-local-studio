@@ -69,6 +69,8 @@ app.whenReady().then(async () => {
   handle('settings:get', () => settings.public());
   handle('settings:save', input => { idle(); return settings.save(input); });
   handle('settings:delete-key', provider => { idle(); return settings.removeKey(provider); });
+  handle('settings:test-gemini',async()=>engine.job(async()=>{visionAbort=new AbortController();try{return await require('./gemini.cjs').testKey({key:await settings.getKey('gemini'),model:settings.value.models.gemini,fetcher:apiFetch,signal:visionAbort.signal});}finally{visionAbort=null;}}));
+  handle('gemini:usage',()=>require('./gemini.cjs').readLedger(dataDir));
   handle('settings:test',async()=>engine.job(async()=>{visionAbort=new AbortController();try{const client=new EpidemicClient(await settings.getKey('epidemic'),{fetcher:apiFetch,signal:visionAbort.signal});await client.connect();return {message:'Đã xác thực MCP Epidemic và có công cụ tìm/tải. Quyền tải được kiểm tra khi lấy file.',connected:true};}finally{visionAbort=null;}}));
   handle('video:open', async () => {
     idle(); const result = await openDialog({ title: 'Chọn video', properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'avi', 'webm', 'm4v', 'mts', 'm2ts'] }] });
@@ -117,7 +119,9 @@ app.whenReady().then(async () => {
     return events.map(e => ({ id: e.id, candidates: String(e.query || '').trim() ? searchLibrary(engine.library, String(e.query), 3).map(uiAsset) : [] }));
   });
   handle('vision:status',()=>vision.localModels(apiFetch));
-  const aiOptions = options => {if(options?.provider&&options.provider!=='ollama')throw Error('Ứng dụng chỉ dùng AI local.');return {...options,provider:'ollama',model:options?.model||settings.value.models.ollama,sfxSource:options?.sfxSource||settings.value.sfxSource,maxSearches:options?.maxSearches??settings.value.maxSearches,maxDownloads:options?.maxDownloads??settings.value.maxDownloads,useCache:options?.useCache??settings.value.useCache,verifyMode:options?.verifyMode??settings.value.verifyMode};};
+  const aiOptions = options => {const v=settings.value,provider=options?.provider||v.visionProvider||'ollama';if(!['ollama','gemini'].includes(provider))throw Error('AI xem video phải là Ollama hoặc Gemini.');return {...options,provider,geminiModel:v.models.gemini,geminiFps:v.geminiFps,geminiMaxSecondsPerRequest:v.geminiMaxSecondsPerRequest,geminiMaxCostPerRunUsd:v.geminiMaxCostPerRunUsd,geminiMaxClipsPerDay:v.geminiMaxClipsPerDay,model:options?.model||settings.value.models.ollama,sfxSource:options?.sfxSource||settings.value.sfxSource,maxSearches:options?.maxSearches??settings.value.maxSearches,maxDownloads:options?.maxDownloads??settings.value.maxDownloads,useCache:options?.useCache??settings.value.useCache,verifyMode:options?.verifyMode??settings.value.verifyMode};};
+  // The Gemini key is decrypted only for a Gemini run and handed straight to the request; it is never returned or logged.
+  const geminiKey = async input => input.provider==='gemini'&&settings.keys.gemini?settings.getKey('gemini'):null;
   handle('vision:plan', async options => {const input=aiOptions(options);return vision.publicPlan(await vision.plan(requireVideo(), input), input.maxRequests);});
   handle('autosound:plan', options => autoSound.plan(engine, requireVideo(), aiOptions(options)));
   handle('autosound:run', options => engine.job(async () => {
@@ -126,7 +130,7 @@ app.whenReady().then(async () => {
       const input = aiOptions(options);
       
       const key = input.sfxSource==='local'||!settings.keys.epidemic?null:await settings.getKey('epidemic');
-      const result = await autoSound.analyze(engine, requireVideo(), input, visionAbort.signal, { key, fetcher: apiFetch, ...smokeChecks });
+      const result = await autoSound.analyze(engine, requireVideo(), input, visionAbort.signal, { key, geminiKey: await geminiKey(input), fetcher: apiFetch, ...smokeChecks });
       return { ...result, assets: result.assets.map(uiAsset) };
     } finally { visionAbort = null; }
   }));
@@ -144,7 +148,7 @@ app.whenReady().then(async () => {
     try {
       const input = aiOptions(options);
       
-      return await vision.analyze(engine, requireVideo(), input, visionAbort.signal, { fetcher: apiFetch, ...smokeChecks });
+      return await vision.analyze(engine, requireVideo(), input, visionAbort.signal, { geminiKey: await geminiKey(input), fetcher: apiFetch, ...smokeChecks });
     } finally { visionAbort = null; }
   }));
   handle('cancel', () => { engine.cancel(); visionAbort?.abort(); return true; });

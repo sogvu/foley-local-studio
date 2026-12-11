@@ -41,12 +41,15 @@ function controls() {
  const modelReady=state.localAvailable&&state.models.includes($('#model').value.trim());
  $('#analyzeAI').disabled=state.busy||!state.video||!modelReady;
  const source=$('#sfxSource').value,sourceReady=source==='local'?state.count>0:state.settings?.keys.epidemic.saved&&state.settings.keys.epidemic.usable!==false;
- $('#autoSound').disabled=state.busy||!state.video||!modelReady||!sourceReady||!state.autoPlan;
+ const useGemini=state.settings?.visionProvider==='gemini',geminiReady=!useGemini||state.settings?.keys.gemini?.saved&&state.settings.keys.gemini.usable!==false;
+ $('#autoSound').disabled=state.busy||!state.video||!modelReady||!sourceReady||!geminiReady||!state.autoPlan||state.autoPlan.withinLimit===false;
+ $('#autoSound').title=state.busy?'Đang xử lý tác vụ khác.':!state.video?'Chọn video ở bước 1.':!modelReady?'AI local (Ollama) chưa sẵn sàng; vẫn cần để chọn file SFX. Mở Cài đặt → Kiểm tra model đã cài.':!sourceReady?'Nguồn SFX chưa sẵn sàng (kho local trống hoặc chưa có key Epidemic).':!geminiReady?'Đang chọn Gemini nhưng chưa có key dùng được. Mở ⚙ Cài đặt → AI xem video, dán key rồi bấm Lưu.':state.autoPlan?.withinLimit===false?'Ước tính chi phí Gemini vượt giới hạn mỗi lần. Chọn khoảng ngắn hơn hoặc tăng giới hạn trong Cài đặt.':!state.autoPlan?'Đang lập kế hoạch khoảng clip, hoặc khoảng clip chưa hợp lệ.':'AI xem video, chọn và gắn SFX (mốc chưa duyệt).';
  $('#autoMatch').disabled=state.busy||!state.events.length||!state.count;
  $('#autoMatch').title=state.busy?'Đang xử lý tác vụ khác.':!state.events.length?'Chưa có mốc để gợi ý âm.':!state.count?'Chưa có kho SFX local. Thêm thư mục ở bước AI chọn SFX.':'Tìm SFX trong kho local cho các mốc chưa gắn âm.';
  for(const id of ['provider','model','aiStart','aiEnd','useCache','autoStart','autoEnd','sfxSource','maxSearches','maxDownloads'])$('#'+id).disabled=state.busy;
  for(const id of ['closeSettings','closeLibrary','closeAnalysis'])$('#'+id).disabled=false;
  for(const id of ['testEpidemic','deleteEpidemic'])$('#'+id).disabled=state.busy||!state.settings?.keys.epidemic.saved;
+ for(const id of ['testGemini','deleteGemini'])$('#'+id).disabled=state.busy||!state.settings?.keys.gemini?.saved;
  for(const id of ['refreshLibrary','refreshAllLibraries'])$('#'+id).disabled=state.busy||!state.roots.length;
  $('#cancel').hidden=!state.busy;
  document.querySelectorAll('.asset button[data-use]').forEach(b=>b.disabled=state.busy||!state.selected);
@@ -113,7 +116,7 @@ function updateWorkflow() {
   $('#autoSource').textContent = state.video ? `${state.video.name} · ${clock(state.video.duration)}` : 'Chọn video ở bước 1 để bắt đầu.';
   $('#autoLibrary').textContent = state.count ? `✓ ${state.count.toLocaleString('vi-VN')} âm thanh đã có sẵn để AI lựa chọn.` : 'Chưa có kho âm. Mở phần Quản lý kho bên dưới để thêm thư mục một lần.';
   $('#autoLibrary').classList.toggle('empty', !state.count);
-  $('#autoProviderLabel').textContent='AI local · '+(state.settings?.models.ollama||'qwen3-vl:2b-instruct');
+  $('#autoProviderLabel').textContent=state.settings?.visionProvider==='gemini'?'Gemini xem video · '+state.settings.models.gemini+' · chọn SFX bằng AI local':'AI local · '+(state.settings?.models.ollama||'qwen3-vl:2b-instruct');
   $('#autoLibrary').textContent=$('#sfxSource').value==='local'?(state.count+' âm đã lưu trên máy.'):'Epidemic MCP · key '+(keyBroken()?'đã lưu nhưng không giải mã được trên tài khoản Windows này — mở Cài đặt, xóa và nhập lại.':state.settings?.keys.epidemic.saved?'đã lưu; tải khi có quyền.':'chưa được nhập. Mở Cài đặt để nhập key, hoặc chọn nguồn Kho local.');
  $('#autoLibrary').classList.toggle('empty',$('#sfxSource').value==='local'?!state.count:!state.settings?.keys.epidemic.saved||keyBroken());
   $('#autoRangeNote').textContent = state.video && Number($('#autoStart').value) === 0 && Number($('#autoEnd').value) >= state.video.duration ? 'Toàn bộ clip · chia đoạn xử lý tuần tự, giữ cache để tiếp tục khi cần.' : 'Xử lý đúng khoảng đã chọn. Bấm Chọn toàn bộ clip để làm hết video.';
@@ -246,12 +249,12 @@ function updateProvider() {
  $('#localModelStatus').textContent=ready?'Đã có model trên máy':'Chưa sẵn sàng';
  controls();updatePlan();updateAutoPlan();
 }
-function autoInput(){return {provider:'ollama',model:$('#model').value.trim(),start:Number($('#autoStart').value),end:Number($('#autoEnd').value),useCache:$('#useCache').checked,sfxSource:$('#sfxSource').value,maxSearches:Number($('#maxSearches').value),maxDownloads:Number($('#maxDownloads').value)};}
+function autoInput(){return {model:$('#model').value.trim(),start:Number($('#autoStart').value),end:Number($('#autoEnd').value),useCache:$('#useCache').checked,sfxSource:$('#sfxSource').value,maxSearches:Number($('#maxSearches').value),maxDownloads:Number($('#maxDownloads').value)};}
 async function updateAutoPlan(){
  const seq=++state.autoPlanSeq;state.autoPlan=null;
  if(!state.video){$('#autoPlan').textContent='Chọn video để bắt đầu.';controls();return;}
  try{const plan=await api('autosound:plan',autoInput());if(seq!==state.autoPlanSeq)return;state.autoPlan=plan;
- $('#autoPlan').textContent=plan.segments+' đoạn hình trên máy · '+plan.cacheHits+' đoạn đã lưu. '+(plan.source==='local'?'Chỉ dùng kho local.':'Epidemic: tối đa '+plan.maxSearches+' lượt tìm / '+plan.maxDownloads+' file tải mới.');}
+ $('#autoPlan').textContent=(plan.provider==='gemini'?plan.segments+' đoạn gửi Gemini · '+plan.cacheHits+' đoạn đã lưu (không tính phí lại) · ước tính ~$'+plan.gemini.usd.toFixed(3)+' / giới hạn $'+plan.gemini.maxUsd+(plan.withinLimit?'':' — VƯỢT GIỚI HẠN, chọn khoảng ngắn hơn hoặc tăng giới hạn trong Cài đặt')+'. ':plan.segments+' đoạn hình trên máy · '+plan.cacheHits+' đoạn đã lưu. ')+(plan.source==='local'?'Chỉ dùng kho local.':'Epidemic: tối đa '+plan.maxSearches+' lượt tìm / '+plan.maxDownloads+' file tải mới.');}
  catch(e){if(seq===state.autoPlanSeq)$('#autoPlan').textContent=e.message;}
  finally{if(seq===state.autoPlanSeq)controls();}
 }
@@ -323,21 +326,24 @@ async function updatePlan() {
 }
 const BROKEN_KEY='Key đã lưu không giải mã được trên tài khoản Windows này — hãy xóa và nhập lại.';
 function keyBroken(){return state.settings?.keys.epidemic.saved&&state.settings.keys.epidemic.usable===false;}
-function showKeyStatus(){const k=state.settings.keys.epidemic;$('#epidemicKeyStatus').textContent=!k.saved?'Chưa có key':k.usable===false?'⚠ '+k.mask+' · '+BROKEN_KEY:k.mask;$('#epidemicKeyStatus').classList.toggle('error',k.usable===false);$('#deleteEpidemic').textContent=k.usable===false?'Xóa key lỗi để nhập lại':'Xóa key';$('#epidemicKey').placeholder=k.saved&&k.usable!==false?'Đã lưu '+k.mask+' · để trống để giữ':'Nhập key MCP cá nhân';}
+function showGeminiUsage(){api('gemini:usage').then(u=>{$('#geminiUsage').textContent='Hôm nay đã gửi '+u.clips.length+' clip tới Gemini, chi phí ước tính ~$'+u.usd.toFixed(3)+'.';}).catch(()=>{});}
+function showKeyStatus(){const g=state.settings.keys.gemini||{};$('#geminiKeyStatus').textContent=!g.saved?'Chưa có key':g.usable===false?'⚠ '+g.mask+' · '+BROKEN_KEY:g.mask;$('#geminiKeyStatus').classList.toggle('error',g.usable===false);$('#geminiKey').placeholder=g.saved&&g.usable!==false?'Đã lưu '+g.mask+' · để trống để giữ':'Dán key từ Google AI Studio';const k=state.settings.keys.epidemic;$('#epidemicKeyStatus').textContent=!k.saved?'Chưa có key':k.usable===false?'⚠ '+k.mask+' · '+BROKEN_KEY:k.mask;$('#epidemicKeyStatus').classList.toggle('error',k.usable===false);$('#deleteEpidemic').textContent=k.usable===false?'Xóa key lỗi để nhập lại':'Xóa key';$('#epidemicKey').placeholder=k.saved&&k.usable!==false?'Đã lưu '+k.mask+' · để trống để giữ':'Nhập key MCP cá nhân';}
 async function openSettings(){
  try{applySettings(await api('settings:get'));$('#epidemicKey').value='';showKeyStatus();
- $('#localModel').value=state.settings.models.ollama;$('#sourceDefault').value=state.settings.sfxSource;$('#verifyModeSetting').value=state.settings.verifyMode||'motion';$('#searchLimit').value=state.settings.maxSearches;$('#downloadLimit').value=state.settings.maxDownloads;
+ $('#localModel').value=state.settings.models.ollama;$('#sourceDefault').value=state.settings.sfxSource;$('#verifyModeSetting').value=state.settings.verifyMode||'motion';$('#visionProviderSetting').value=state.settings.visionProvider||'ollama';$('#geminiModel').value=state.settings.models.gemini;$('#geminiFps').value=state.settings.geminiFps;$('#geminiSeconds').value=state.settings.geminiMaxSecondsPerRequest;$('#geminiMaxUsd').value=state.settings.geminiMaxCostPerRunUsd;$('#geminiMaxClips').value=state.settings.geminiMaxClipsPerDay;$('#geminiKey').value='';showGeminiUsage();$('#searchLimit').value=state.settings.maxSearches;$('#downloadLimit').value=state.settings.maxDownloads;
  $('#encryptionStatus').textContent=state.settings.encryptionAvailable?'✓ Key mã hóa Windows. Chỉ hiển thị trạng thái và phần đã che.':'Mã hóa Windows chưa sẵn sàng; không lưu key dạng văn bản.';
  $('#settingsMessage').textContent=keyBroken()?BROKEN_KEY+' Bấm “Xóa key lỗi để nhập lại”, dán key mới rồi bấm Lưu.':'';$('#settingsMessage').classList.toggle('error',keyBroken());if(!$('#settingsDialog').open)$('#settingsDialog').showModal();controls();}catch(e){toast(e.message);}
 }
 async function settingsTask(message,fn){$('#settingsMessage').textContent=message;$('#settingsMessage').classList.remove('error');return task(message,async()=>{try{await fn();}catch(e){$('#settingsMessage').textContent=e.message;$('#settingsMessage').classList.add('error');throw e;}});}
 $('#settingsButton').addEventListener('click',openSettings);
 $('#closeSettings').addEventListener('click',()=>$('#settingsDialog').close());
-$('#settingsDialog').addEventListener('close',()=>{$('#epidemicKey').value='';});
+$('#settingsDialog').addEventListener('close',()=>{$('#epidemicKey').value='';$('#geminiKey').value='';});
 $('#saveApiSettings').addEventListener('click',()=>settingsTask('Đang lưu Agent và mã hóa key…',async()=>{
- const input={provider:'ollama',models:{ollama:$('#localModel').value.trim()},sfxSource:$('#sourceDefault').value,maxSearches:Number($('#searchLimit').value),maxDownloads:Number($('#downloadLimit').value),verifyMode:$('#verifyModeSetting').value,useCache:$('#useCache').checked,keys:{epidemic:$('#epidemicKey').value}};
- const result=await api('settings:save',input);$('#epidemicKey').value='';applySettings(result);showKeyStatus();$('#settingsMessage').textContent=keyBroken()?BROKEN_KEY:'Đã lưu. Bấm Kiểm tra key để xác thực với Epidemic.';
+ const input={provider:'ollama',visionProvider:$('#visionProviderSetting').value,geminiFps:Number($('#geminiFps').value),geminiMaxSecondsPerRequest:Number($('#geminiSeconds').value),geminiMaxCostPerRunUsd:Number($('#geminiMaxUsd').value),geminiMaxClipsPerDay:Number($('#geminiMaxClips').value),models:{ollama:$('#localModel').value.trim(),gemini:$('#geminiModel').value.trim()},sfxSource:$('#sourceDefault').value,maxSearches:Number($('#searchLimit').value),maxDownloads:Number($('#downloadLimit').value),verifyMode:$('#verifyModeSetting').value,useCache:$('#useCache').checked,keys:{epidemic:$('#epidemicKey').value,gemini:$('#geminiKey').value}};
+ const result=await api('settings:save',input);$('#epidemicKey').value='';$('#geminiKey').value='';applySettings(result);showKeyStatus();updateWorkflow();updateAutoPlan();$('#settingsMessage').textContent=keyBroken()?BROKEN_KEY:result.visionProvider==='gemini'&&!result.keys.gemini.saved?'Đã lưu. Đang chọn Gemini nhưng chưa có key: dán key Google AI Studio rồi bấm Lưu.':'Đã lưu. Bấm Kiểm tra key để xác thực.';
 }));
+$('#testGemini').addEventListener('click',()=>settingsTask('Đang kiểm tra key Gemini (không gửi video)…',async()=>{const result=await api('settings:test-gemini');$('#settingsMessage').textContent=result.message;}));
+$('#deleteGemini').addEventListener('click',()=>settingsTask('Đang xóa key Gemini…',async()=>{applySettings(await api('settings:delete-key','gemini'));$('#geminiKey').value='';showKeyStatus();updateWorkflow();$('#settingsMessage').textContent='Đã xóa key Gemini.';}));
 $('#testEpidemic').addEventListener('click',()=>settingsTask('Đang xác thực MCP Epidemic…',async()=>{const result=await api('settings:test');$('#settingsMessage').textContent=result.message;}));
 $('#deleteEpidemic').addEventListener('click',()=>settingsTask('Đang xóa key Epidemic…',async()=>{applySettings(await api('settings:delete-key','epidemic'));$('#epidemicKey').value='';showKeyStatus();$('#settingsMessage').textContent='Đã xóa key Epidemic. Dán key mới vào ô Key rồi bấm Lưu.';setTimeout(()=>$('#epidemicKey').focus(),0);}));
 $('#refreshLocal').addEventListener('click',()=>settingsTask('Đang kiểm tra AI local…',async()=>{setAI(await api('vision:status'));$('#settingsMessage').textContent=state.localAvailable?'Đã đọc danh sách model local.':'AI local chưa sẵn sàng.';}));

@@ -1,0 +1,154 @@
+'use strict';
+// Google Gemini as the "watch the video" step. Only used when the Editor picks it in Settings and has saved a key.
+// The clip goes up as a small low-resolution proxy WITH audio, inline in the request (nothing is stored on Google's
+// side, so there is nothing to delete afterwards). The key travels in the x-goog-api-key header, never in a URL or log.
+const fs = require('node:fs/promises'), path = require('node:path');
+
+const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
+const DEFAULT_MODEL = 'gemini-4-hydrogen';
+// USD per 1M tokens, Standard paid tier, read from ai.google.dev pricing on 2026-12-11. 3.8 Flash uses its 2027 price
+// (doubles on 2027-01-01). Unknown models are estimated at a deliberately high price so the cap stays safe.
+const PRICES = {
+  'gemini-4-hydrogen': {input: 1.50, output: 7.50},
+  'gemini-3.8-flash': {input: 1.50, output: 7.50},
+  'gemini-3.6-flash': {input: 1.50, output: 7.50},
+  'gemini-3.5-flash-lite': {input: 0.30, output: 2.50},
+  'gemini-3.1-flash-lite': {input: 0.50, output: 1.50}
+};
+const UNKNOWN_PRICE = {input: 3.00, output: 15.00};
+// Video tokens per frame at low media resolution and audio tokens per second (ai.google.dev video guide).
+const FRAME_TOKENS_LOW = 66, AUDIO_TOKENS_PER_SECOND = 32, PROMPT_TOKENS = 1500, OUTPUT_TOKENS_ESTIMATE = 3000, MAX_OUTPUT_TOKENS = 4096;
+const MAX_INLINE_BYTES = 14 * 1024 * 1024;
+const LIMITS = Object.freeze({
+  geminiFps: {min: 1, max: 10, def: 5, integer: true},
+  geminiMaxSecondsPerRequest: {min: 10, max: 120, def: 60, integer: true},
+  geminiMaxCostPerRunUsd: {min: 0.01, max: 20, def: 0.5, integer: false},
+  geminiMaxClipsPerDay: {min: 1, max: 1000, def: 30, integer: true}
+});
+
+function geminiModelName(value) {
+  const model = String(value || '').trim();
+  if (!/^gemini-[a-z0-9][a-z0-9.-]{1,60}$/.test(model)) throw Error('Tên model Gemini không hợp lệ (ví dụ ' + DEFAULT_MODEL + ').');
+  return model;
+}
+function price(model) { return PRICES[model] || UNKNOWN_PRICE; }
+function requestTokens(seconds, fps) { return Math.ceil(seconds * (fps * FRAME_TOKENS_LOW + AUDIO_TOKENS_PER_SECOND)) + PROMPT_TOKENS; }
+// Upper-bound style estimate shown before the run; the real cost comes from usageMetadata afterwards.
+function estimate(model, segments, fps) {
+  const p = price(model);
+  let input = 0, output = 0;
+  for (const seconds of segments) { input += requestTokens(seconds, fps); output += OUTPUT_TOKENS_ESTIMATE; }
+  return {requests: segments.length, inputTokens: input, outputTokens: output, usd: round(input / 1e6 * p.input + output / 1e6 * p.output), knownPrice: !!PRICES[model]};
+}
+function actualUsd(model, usage) {
+  const p = price(model), out = (usage.candidatesTokenCount || 0) + (usage.thoughtsTokenCount || 0);
+  return round((usage.promptTokenCount || 0) / 1e6 * p.input + out / 1e6 * p.output);
+}
+function round(x) { return Math.round(x * 10000) / 10000; }
+
+// Daily ledger kept next to the settings; counts distinct clips sent to Gemini and money spent per local day.
+function today() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+async function readLedger(dataDir) {
+  try { const raw = JSON.parse(await fs.readFile(path.join(dataDir, 'gemini-usage.json'), 'utf8')); if (raw.day === today() && Array.isArray(raw.clips)) return {day: raw.day, clips: raw.clips.filter(x => typeof x === 'string'), usd: Number(raw.usd) || 0}; } catch {}
+  return {day: today(), clips: [], usd: 0};
+}
+async function recordUsage(dataDir, videoKey, usd) {
+  const ledger = await readLedger(dataDir);
+  if (!ledger.clips.includes(videoKey)) ledger.clips.push(videoKey);
+  ledger.usd = round(ledger.usd + usd);
+  await require('./settings.cjs').atomicJson(path.join(dataDir, 'gemini-usage.json'), ledger);
+  return ledger;
+}
+
+function timestamp(seconds) { const m = Math.floor(seconds / 60), s = seconds - m * 60; return String(m).padStart(2, '0') + ':' + s.toFixed(1).padStart(4, '0'); }
+function parseTimestamp(value) {
+  if (typeof value === 'number') return value;
+  const m = /^\s*(?:(\d+):)?(\d{1,2}(?:\.\d+)?)\s*$/.exec(String(value || ''));
+  return m ? Number(m[1] || 0) * 60 + Number(m[2]) : NaN;
+}
+
+// docs/sfx-style-guide.md in prompt form: the clip's own audio is the main layer; add few natural contact sounds.
+function prompt(duration) {
+  return [
+    'You are a Foley editor for a funny-animal compilation channel. Watch AND listen to this ' + duration.toFixed(1) + ' s clip (timestamps start at 00:00.0).',
+    'List only moments where a body part or object VISIBLY makes physical contact that would make a sound: a paw or foot landing, a body hitting the floor or furniture, an object dropping, knocking or sliding, a door bumping, water splashing, paper or a bag crinkling, claws scratching a surface, chewing on something hard.',
+    'Rules:',
+    '- An animal or object merely being visible is never a reason for a sound. Holding, petting, hugging, looking, sitting, lying, standing still, talking and camera moves are not events.',
+    '- No animal voices, human voices, music, ambience, wind, whooshes or cartoon/meme effects.',
+    '- Set originalAudioHasSound=true when the clip\'s own audio already clearly carries that contact sound (the editor keeps the original audio as the main layer).',
+    '- Few and natural: report only clear, important contacts, at most one per action, and at most ' + Math.max(1, Math.ceil(duration / 3)) + ' events. Several footsteps in a walk are one event at the first clear step. An empty list is a good answer when nothing clearly makes contact.',
+    '- timestamp: the exact frame of contact as MM:SS.s (tenths of a second), from the start of this clip.',
+    '- subject: who or what makes contact; action: a physical verb (lands, hits, drops, steps, scrapes, splashes); surface: the material it touches as seen (wood floor, tile, grass, sofa fabric, glass door, water).',
+    '- query: a short English sound-library search such as "dog paw lands on wood floor" or "plastic bowl drops on tile".',
+    '- evidence: under 20 words, what is visible at that moment. confidence: 0-1, how sure you are the contact happens exactly then.',
+    'Answer with JSON only.'
+  ].join('\n');
+}
+const RESPONSE_SCHEMA = {type: 'OBJECT', properties: {events: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
+  timestamp: {type: 'STRING'}, subject: {type: 'STRING'}, action: {type: 'STRING'}, surface: {type: 'STRING'}, query: {type: 'STRING'},
+  evidence: {type: 'STRING'}, originalAudioHasSound: {type: 'BOOLEAN'}, confidence: {type: 'NUMBER'}},
+  required: ['timestamp', 'subject', 'action', 'surface', 'query', 'evidence', 'originalAudioHasSound', 'confidence']}}}, required: ['events']};
+
+// Low-resolution H.264 proxy (360 px short side, mono AAC) of one segment, cached beside the other analysis files.
+async function proxy(engine, video, segment) {
+  const file = path.join(video.cache, 'gemini-' + segment.key.slice(0, 24) + '.mp4');
+  try { const st = await fs.stat(file); if (st.size > 1000) return file; } catch {}
+  const scale = "scale='if(gt(iw,ih),-2,360)':'if(gt(iw,ih),360,-2)'";
+  await engine.run(engine.ffmpeg, ['-v', 'error', '-nostdin', '-ss', String(segment.start), '-t', String(segment.duration), '-i', video.path,
+    '-vf', scale + ',fps=15', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '30', '-pix_fmt', 'yuv420p', '-threads', '2',
+    '-c:a', 'aac', '-b:a', '64k', '-ac', '1', '-ar', '32000', '-movflags', '+faststart', '-y', file]);
+  return file;
+}
+
+function httpError(status, body) {
+  const detail = String(body?.error?.message || '').replace(/AIza[0-9A-Za-z_-]{20,}/g, '[key]').slice(0, 200);
+  if (status === 400 && /api key/i.test(detail)) return Error('Key Gemini không hợp lệ. Mở Cài đặt, xóa và nhập lại key.');
+  if (status === 401 || status === 403) return Error('Gemini từ chối key (HTTP ' + status + '). Kiểm tra key trong Google AI Studio rồi nhập lại.');
+  if (status === 404) return Error('Không có model này trên Gemini (HTTP 404). Đổi tên model trong Cài đặt.');
+  if (status === 429) return Error('Gemini báo vượt hạn mức (HTTP 429). Chờ vài phút rồi chạy lại; các đoạn đã xong được giữ trong cache.');
+  if (status >= 500) return Error('Máy chủ Gemini lỗi tạm thời (HTTP ' + status + '). Chạy lại sau; các đoạn đã xong được giữ trong cache.');
+  return Error('Gemini HTTP ' + status + (detail ? ': ' + detail : ''));
+}
+async function readJson(response) { try { return await response.json(); } catch { return null; } }
+
+// One generateContent call for one segment. No automatic retry (project rule); the caller keeps finished segments.
+async function describe({key, model, file, duration, fps, fetcher = fetch, signal}) {
+  const bytes = await fs.readFile(file);
+  if (bytes.length > MAX_INLINE_BYTES) throw Error('Đoạn video gửi Gemini quá lớn (' + (bytes.length / 1048576).toFixed(1) + ' MB). Giảm "Giây mỗi lần gửi" trong Cài đặt.');
+  const body = {
+    contents: [{role: 'user', parts: [{inline_data: {mime_type: 'video/mp4', data: bytes.toString('base64')}, videoMetadata: {fps}}, {text: prompt(duration)}]}],
+    generationConfig: {temperature: 0, responseMimeType: 'application/json', responseSchema: RESPONSE_SCHEMA, mediaResolution: 'MEDIA_RESOLUTION_LOW', maxOutputTokens: MAX_OUTPUT_TOKENS}
+  };
+  const response = await fetcher(API + encodeURIComponent(geminiModelName(model)) + ':generateContent', {method: 'POST', redirect: 'error',
+    headers: {'Content-Type': 'application/json', 'x-goog-api-key': key}, body: JSON.stringify(body),
+    signal: AbortSignal.any([signal || new AbortController().signal, AbortSignal.timeout(180000)])});
+  const json = await readJson(response);
+  if (!response.ok) throw httpError(response.status, json);
+  const candidate = json?.candidates?.[0];
+  if (!candidate) throw Error('Gemini không trả kết quả' + (json?.promptFeedback?.blockReason ? ' (bị chặn: ' + json.promptFeedback.blockReason + ')' : '') + '.');
+  const text = (candidate.content?.parts || []).map(part => typeof part.text === 'string' && !part.thought ? part.text : '').join('');
+  if (!text) throw Error('Gemini trả kết quả rỗng' + (candidate.finishReason ? ' (' + candidate.finishReason + ')' : '') + '.');
+  return {text, usage: json.usageMetadata || {}, finishReason: candidate.finishReason};
+}
+
+// Raw Gemini entries -> the shared event contract (time relative to the segment, contact-only fields).
+function entries(text) {
+  let raw;
+  try { raw = JSON.parse(String(text).replace(/^\s*```(?:json)?\s*|\s*```\s*$/g, '')); } catch { throw Error('Gemini chưa trả JSON hợp lệ.'); }
+  if (!raw || !Array.isArray(raw.events)) throw Error('Kết quả Gemini thiếu danh sách events.');
+  return raw.events.filter(e => e && typeof e === 'object').map(e => ({
+    time: parseTimestamp(e.timestamp), subject: e.subject, action: e.action, surface: e.surface, query: typeof e.query === 'string' ? e.query.trim() : e.query,
+    evidence: e.evidence, reason: e.evidence, confidence: Number(e.confidence), originalAudioHasSound: e.originalAudioHasSound === true,
+    kind: 'contact', visibleCause: true, layer: 'foley'}));
+}
+
+async function testKey({key, model, fetcher = fetch, signal}) {
+  const response = await fetcher(API + encodeURIComponent(geminiModelName(model)), {method: 'GET', redirect: 'error', headers: {'x-goog-api-key': key},
+    signal: AbortSignal.any([signal || new AbortController().signal, AbortSignal.timeout(20000)])});
+  const json = await readJson(response);
+  if (!response.ok) throw httpError(response.status, json);
+  return {message: 'Key Gemini hợp lệ và dùng được model ' + (json?.displayName || model) + '. Chưa gửi video nào.'};
+}
+
+module.exports = {DEFAULT_MODEL, PRICES, LIMITS, FRAME_TOKENS_LOW, AUDIO_TOKENS_PER_SECOND, geminiModelName, price, estimate, actualUsd, readLedger, recordUsage,
+  timestamp, parseTimestamp, prompt, RESPONSE_SCHEMA, proxy, describe, entries, testKey, httpError};

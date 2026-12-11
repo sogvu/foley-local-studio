@@ -86,7 +86,7 @@ function initialSilence(stderr){const start=/silence_start:\s*([-\d.]+)/.exec(st
 async function align(engine,asset,chosen,video,event){const duration=Math.min(chosen.duration,video.duration-event.time);const out=await engine.run(engine.ffmpeg,['-v','info','-nostdin','-ss',String(chosen.trimIn),'-i',asset.path,'-t',String(duration),'-vn','-af','silencedetect=noise=-42dB:d=0.015','-f','null','-']);const silence=initialSilence(out.stderr||'');if(silence>=duration-.02)return null;const trimIn=chosen.trimIn+silence,capped=oneShot(event),length=Math.min(duration-silence,capped?ONE_SHOT_MAX_CUE_SECONDS:Infinity,asset.duration-trimIn,video.duration-event.time);if(length<=.01)return null;return {...event,sfxId:asset.id,name:asset.name,path:asset.path,trimIn,duration:length,gainDb:event.layer==='foley'?-14:-12,fadeMs:capped?60:35,approved:false,autoAssigned:true,selectionReason:chosen.reason+' Âm chưa được nghe duyệt.',selectionConfidence:chosen.confidence,source:asset.source||'local',onsetAdjustedSeconds:silence};}
 async function analyze(engine,video,options,signal,dependencies={}){
  const budget=limits(options);await plan(engine,video,options);
- const analyzed=await (dependencies.vision||vision).analyze(engine,video,{...options,provider:'ollama'},signal,dependencies);
+ const analyzed=await (dependencies.vision||vision).analyze(engine,video,{...options,provider:options.provider==='gemini'?'gemini':'ollama'},signal,dependencies);
 
  const events=[],unmatched=[],assets=[],usage={...analyzed.usage,requests:0,searches:0,downloads:0,reused:0};let partial=analyzed.partial,warning=analyzed.warning||'',client;
  try{

@@ -4,6 +4,8 @@ const {modelName,atomicJson}=require('./settings.cjs'),{parseSuggestions}=requir
 const {stripCodeFences}=require('./utils.cjs');
 const PROMPT_VERSION='local-natural-v064-verify-mode-in-key';
 const {motionAt}=require('./motion.cjs');
+const gemini=require('./gemini.cjs');
+const GEMINI_PROMPT_VERSION='gemini-v1';
 // Keep model output and cached analysis on the same contact-only contract.
 const CONTACT_ACTION = /\b(?:footsteps?|footfalls?|steps?|impact(?:s|ing)?|hit(?:s|ting)?|thud(?:s|ding)?|tap(?:s|ping)?|splash(?:es|ing)?|splat(?:s|ting)?|rustl(?:e|es|ing)|crunch(?:es|ing)?|snap(?:s|ping)?|scrap(?:e|es|ing)|drag(?:s|ging)?|click(?:s|ing)?|clack(?:s|ing)?|slam(?:s|ming)?|knock(?:s|ing)?|squeak(?:s|ing)?|creak(?:s|ing)?|flap(?:s|ping)?|roll(?:s|ing)?|rattl(?:e|es|ing)|scratch(?:es|ing)?|slaps?|slapping|bangs?|banging|thumps?|thumping|clunks?|clunking|bumps?|bumping|pats?|patting|grinds?|grinding|crush(?:es|ing)?|pops?|popping|clangs?|clanging|dings?|dinging|land(?:s|ed|ing)?|drop(?:s|ped|ping)?|fall(?:s|ing)?|stomp(?:s|ing)?|walk(?:s|ing)?|run(?:s|ning)?|chew(?:s|ing)?|dig(?:s|ging)?|pawing)\b/i;
 const NON_CONTACT_SOUND = /\b(?:boing\w*|bonk\w*|cartoon\w*|memes?|whoosh\w*|swish\w*|chirp\w*|bark\w*|meow\w*|vocal\w*|speech|laugh\w*|ambien\w*|atmospher\w*|wind)\b/i;
@@ -73,21 +75,57 @@ function cachedEvents(raw, segment, mode = 'label') {
   return keptByMode(contactEvents(relative, segment), mode);
 }
 
-function validateRange(video,options){const start=Number(options.start??0),end=Number(options.end??video.duration);if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>video.duration||end<=start)throw Error('Khoảng video không hợp lệ.');if(options.provider&&options.provider!=='ollama')throw Error('Đã bỏ API AI cloud; chỉ chạy local.');return {start,end,provider:'ollama',model:modelName(options.model||'qwen3-vl:2b-instruct')};}
-function cacheKey(video,model,start,duration,settings){return crypto.createHash('sha256').update(JSON.stringify([PROMPT_VERSION,video.key,model,start,duration,settings.frames,settings.shortSide])).digest('hex');}
+function validateRange(video,options){const start=Number(options.start??0),end=Number(options.end??video.duration);if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>video.duration||end<=start)throw Error('Khoảng video không hợp lệ.');
+  const provider=options.provider||'ollama';if(!['ollama','gemini'].includes(provider))throw Error('AI xem video phải là Ollama hoặc Gemini.');
+  if(provider==='gemini')return {start,end,provider,model:gemini.geminiModelName(options.geminiModel||gemini.DEFAULT_MODEL)};
+  return {start,end,provider:'ollama',model:modelName(options.model||'qwen3-vl:2b-instruct')};}
+function limit(options,name){const l=gemini.LIMITS[name],v=options[name];return typeof v==='number'&&Number.isFinite(v)&&v>=l.min&&v<=l.max?v:l.def;}
+function cacheKey(video,model,start,duration,settings){return crypto.createHash('sha256').update(JSON.stringify(settings.provider==='gemini'?[GEMINI_PROMPT_VERSION,video.key,model,start,duration,settings.fps]:[PROMPT_VERSION,video.key,model,start,duration,settings.frames,settings.shortSide])).digest('hex');}
 async function plan(video, options) {
-  const input = validateRange(video, options), settings = mediaSettings(options), mode = verifyMode(options), segments = [];
-  for (let start = input.start; start < input.end - 1e-8; start += settings.segmentSeconds) {
-    const duration = Math.min(settings.segmentSeconds, input.end - start), key = cacheKey(video, input.model, start, duration, {...settings, verify: mode});
+  const input = validateRange(video, options), mode = verifyMode(options), segments = [];
+  const settings = input.provider === 'gemini' ? {segmentSeconds: limit(options, 'geminiMaxSecondsPerRequest'), frames: 0, shortSide: 360, fps: limit(options, 'geminiFps'), provider: 'gemini'} : mediaSettings(options);
+  // Gemini: split evenly so no request is longer than the cap and the last piece is not a sliver.
+  const total = input.end - input.start, pieces = input.provider === 'gemini' ? Math.max(1, Math.ceil(total / settings.segmentSeconds - 1e-9)) : 0, step = pieces ? total / pieces : settings.segmentSeconds;
+  for (let start = input.start; start < input.end - 1e-8; start += step) {
+    const duration = Math.min(step, input.end - start), key = cacheKey(video, input.model, start, duration, input.provider === 'gemini' ? settings : {...settings, verify: mode});
     const file = path.join(video.cache, 'analysis', key + '.json'), segment = {start, duration, key, file, cached: null};
     if (options.useCache !== false) try {
-      segment.cached = cachedEvents(JSON.parse(await fs.readFile(file, 'utf8')), segment, mode);
+      const raw = JSON.parse(await fs.readFile(file, 'utf8'));
+      segment.cached = input.provider === 'gemini' ? cachedGemini(raw, segment) : cachedEvents(raw, segment, mode);
     } catch {}
     segments.push(segment);
   }
-  return {...input, ...settings, verifyMode: mode, segments};
+  const out = {...input, ...settings, verifyMode: mode, segments};
+  if (input.provider === 'gemini') {
+    const fresh = segments.filter(s => s.cached === null).map(s => s.duration), cost = gemini.estimate(input.model, fresh, settings.fps);
+    out.gemini = {...cost, maxUsd: limit(options, 'geminiMaxCostPerRunUsd'), maxClipsPerDay: limit(options, 'geminiMaxClipsPerDay'), fps: settings.fps, secondsPerRequest: settings.segmentSeconds};
+  }
+  return out;
 }
-function publicPlan(p){const localCalls=p.segments.filter(s=>s.cached===null).length;return {...p,segments:p.segments.length,cacheHits:p.segments.length-localCalls,localCalls,newRequests:0,withinLimit:true,upload:'Khung hình chỉ gửi tới Ollama trên máy; không gửi video hoặc SFX lên AI cloud.'};}
+// Gemini results are cached per segment with every candidate and its sanity-check outcome.
+function cachedGemini(raw, segment) {
+  if (raw?.version !== GEMINI_PROMPT_VERSION || !Array.isArray(raw.events)) return null;
+  if (!raw.events.every(e => e && typeof e.time === 'number' && e.time >= segment.start && e.time < segment.start + segment.duration && typeof e.query === 'string')) return null;
+  return raw.events.map(e => ({...e, approved: false}));
+}
+function geminiEvents(list, segment) {
+  const kept = [], rejected = [], seen = new Set(), cap = Math.max(1, Math.ceil(segment.duration / 3));
+  for (const [index, entry] of list.entries()) {
+    const label = {time: segment.start + (Number.isFinite(entry.time) ? entry.time : 0), query: String(entry.query || '')};
+    if (!validContactEvent(entry, segment.duration)) { rejected.push({...label, reason: 'Gemini đưa ra mốc không đủ điều kiện tiếp xúc vật lý (hoặc độ chắc < 0,8); bỏ qua.'}); continue; }
+    if (entry.originalAudioHasSound) { rejected.push({...label, reason: 'Gemini nghe thấy âm gốc đã có tiếng va chạm này; giữ âm gốc, không chèn.'}); continue; }
+    const key = Math.round(entry.time * 2) + '|' + entry.query.toLowerCase();
+    if (seen.has(key) || kept.length >= cap) { rejected.push({...label, reason: 'Trùng hoặc vượt số mốc tối đa cho đoạn này.'}); continue; }
+    seen.add(key);
+    const [cue] = parseSuggestions(JSON.stringify({events: [{...entry, layer: 'foley'}]}), segment.start, segment.duration);
+    kept.push({...cue, id: segment.key.slice(0, 20) + '-g' + index, visibleCause: true, confidence: entry.confidence, kind: 'contact',
+      subject: text(entry.subject, 80), action: text(entry.action, 80), surface: text(entry.surface, 80), evidence: text(entry.evidence, 200), analysisSource: 'Gemini', approved: false});
+  }
+  return {kept, rejected};
+}
+function publicPlan(p){const fresh=p.segments.filter(s=>s.cached===null).length;
+  if(p.provider==='gemini'){const g=p.gemini;return {...p,segments:p.segments.length,cacheHits:p.segments.length-fresh,localCalls:0,newRequests:fresh,withinLimit:g.usd<=g.maxUsd,upload:'Gửi '+fresh+' đoạn video nhẹ (360p, kèm âm gốc) tới Google Gemini; ước tính ~$'+g.usd.toFixed(3)+' (giới hạn $'+g.maxUsd+'/lần). Không gửi SFX hay key Epidemic.'};}
+  return {...p,segments:p.segments.length,cacheHits:p.segments.length-fresh,localCalls:fresh,newRequests:0,withinLimit:true,upload:'Khung hình chỉ gửi tới Ollama trên máy; không gửi video hoặc SFX lên AI cloud.'};}
 async function validImage(file){try{const bytes=await fs.readFile(file);return bytes.length>100&&bytes.readUInt16BE(0)===0xffd8;}catch{return false;}}
 
 // Frame numbers are burnt into each cell when a TrueType font is available, so the model can cite them.
@@ -190,7 +228,9 @@ async function verify(engine, video, segment, media, event, model, signal, fetch
 }
 async function saveUsage(engine,record){await atomicJson(path.join(engine.dataDir,'last-local-run.json'),{at:new Date().toISOString(),...record});}
 async function analyze(engine,video,options,signal,dependencies={}){
-  const p = await plan(video,options), settings = {segmentSeconds: p.segmentSeconds, frames: p.frames, shortSide: p.shortSide};
+  const p = await plan(video,options);
+  if(p.provider==='gemini')return analyzeGemini(engine,video,p,signal,dependencies);
+  const settings = {segmentSeconds: p.segmentSeconds, frames: p.frames, shortSide: p.shortSide};
   const events=[], rejected=[], usage={requests:0,localCalls:0,cacheHits:0,inputTokens:0,outputTokens:0,totalTokens:0,candidates:0,verifyCalls:0,verified:0};
   let completed=0;
   try{
@@ -229,4 +269,43 @@ async function analyze(engine,video,options,signal,dependencies={}){
     throw error;
   }
 }
-module.exports={PROMPT_VERSION,SEGMENT_SECONDS,FRAMES_PER_SEGMENT,FRAME_SHORT_SIDE,validContactEvent,localModels,parseSuggestions,validateRange,mediaSettings,plan,publicPlan,prepareMedia,parseEvents,parseVerification,chat,verify,saveUsage,analyze,EVENT_SCHEMA,VERIFY_SCHEMA,ACTIVITY_CHOICES,VERIFY_MODES,verifyMode};
+// Gemini watches each segment as video with audio. Picture motion is only a timing aid here: a contact is snapped
+// to the motion peak within ±0.3 s, never dropped for lack of motion (Gemini is the judge of what happens).
+async function analyzeGemini(engine,video,p,signal,dependencies){
+  const g=p.gemini,fresh=p.segments.filter(s=>s.cached===null);
+  if(fresh.length&&!dependencies.geminiKey)throw Error('Chưa có key Gemini. Mở ⚙ Cài đặt → AI xem video, dán key Google AI Studio rồi bấm Lưu.');
+  if(g.usd>g.maxUsd)throw Error('Ước tính chi phí Gemini ~$'+g.usd.toFixed(3)+' vượt giới hạn $'+g.maxUsd+' mỗi lần. Chọn khoảng clip ngắn hơn hoặc tăng giới hạn trong Cài đặt.');
+  if(fresh.length){const ledger=await gemini.readLedger(engine.dataDir);if(!ledger.clips.includes(video.key)&&ledger.clips.length>=g.maxClipsPerDay)throw Error('Đã gửi '+ledger.clips.length+' clip tới Gemini hôm nay (giới hạn '+g.maxClipsPerDay+'/ngày). Tăng giới hạn trong Cài đặt hoặc chạy lại ngày mai.');}
+  const events=[],rejected=[],usage={requests:0,localCalls:0,cacheHits:0,inputTokens:0,outputTokens:0,totalTokens:0,candidates:0,verifyCalls:0,verified:0,usd:0};
+  let completed=0;
+  try{
+    for(const s of p.segments){
+      if(engine.cancelled||signal.aborted)throw Error('Đã hủy phân tích Gemini.');
+      if(s.cached!==null){events.push(...s.cached);usage.cacheHits++;completed++;continue;}
+      engine.progress('Gemini: xem '+s.start.toFixed(1)+'–'+(s.start+s.duration).toFixed(1)+' giây ('+(completed+1)+'/'+p.segments.length+')',completed/p.segments.length*60);
+      const file=await (dependencies.geminiProxy||gemini.proxy)(engine,video,s);
+      if(engine.cancelled||signal.aborted)throw Error('Đã hủy phân tích Gemini.');
+      const out=await (dependencies.geminiDescribe||gemini.describe)({key:dependencies.geminiKey,model:p.model,file,duration:s.duration,fps:p.fps,fetcher:dependencies.fetcher,signal});
+      const usd=gemini.actualUsd(p.model,out.usage);usage.requests++;usage.usd=Math.round((usage.usd+usd)*10000)/10000;
+      usage.inputTokens+=out.usage.promptTokenCount||0;usage.outputTokens+=(out.usage.candidatesTokenCount||0)+(out.usage.thoughtsTokenCount||0);usage.totalTokens+=out.usage.totalTokenCount||0;
+      await gemini.recordUsage(engine.dataDir,video.key,usd);
+      const found=geminiEvents(gemini.entries(out.text),s);usage.candidates+=found.kept.length+found.rejected.length;rejected.push(...found.rejected);
+      for(const candidate of found.kept){
+        if(engine.cancelled||signal.aborted)throw Error('Đã hủy phân tích Gemini.');
+        let m=null;try{m=await (dependencies.motion||motionAt)(engine,video,candidate.time,{searchBefore:.3,searchAfter:.3});}catch{m=null;}usage.verifyCalls++;
+        const snapped=m?.present&&Number.isFinite(m.time)&&Math.abs(m.time-candidate.time)<=.3&&m.time>=s.start&&m.time<s.start+s.duration;
+        if(snapped)candidate.time=m.time;usage.verified+=snapped?1:0;
+        candidate.verified=true;candidate.verificationStatus='confirmed';
+        candidate.verification=(snapped?'Gemini thấy va chạm; khớp đỉnh chuyển động trong hình (đỉnh '+m.peak+', nền '+m.base+').':'Gemini thấy va chạm; hình không có đỉnh chuyển động rõ quanh mốc, giữ thời điểm Gemini đưa ra.').slice(0,200);
+      }
+      await atomicJson(s.file,{version:GEMINI_PROMPT_VERSION,events:found.kept});
+      events.push(...found.kept);completed++;
+    }
+    await saveUsage(engine,{provider:'gemini',model:p.model,...usage});
+    return {events,rejected,usage,provider:'gemini',model:p.model,partial:false,verifyMode:'gemini',note:'Gemini xem video kèm âm gốc; mốc được khớp với chuyển động trong hình khi có. Chi phí thật lần này ~$'+usage.usd.toFixed(3)+'. Âm gắn vẫn cần nghe duyệt.'};
+  }catch(error){
+    if(completed)return {events,rejected,usage,provider:'gemini',model:p.model,partial:true,warning:error.message+' Đã giữ '+completed+'/'+p.segments.length+' đoạn.',note:'Chạy lại để tiếp tục; đoạn đã xong lấy từ cache, không tính phí lại.'};
+    throw error;
+  }
+}
+module.exports={PROMPT_VERSION,GEMINI_PROMPT_VERSION,geminiEvents,SEGMENT_SECONDS,FRAMES_PER_SEGMENT,FRAME_SHORT_SIDE,validContactEvent,localModels,parseSuggestions,validateRange,mediaSettings,plan,publicPlan,prepareMedia,parseEvents,parseVerification,chat,verify,saveUsage,analyze,EVENT_SCHEMA,VERIFY_SCHEMA,ACTIVITY_CHOICES,VERIFY_MODES,verifyMode};

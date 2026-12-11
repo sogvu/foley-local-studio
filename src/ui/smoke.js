@@ -4,7 +4,7 @@ window.foleyLocalSmoke=async()=>{
  async function done(label){const end=Date.now()+60000;while(state.busy){if(Date.now()>end)throw Error('Smoke timeout '+label);await wait(40);}}
  await refreshStatus();
  check(state.settings.provider==='ollama','Provider must be local');
- check(!document.querySelector('#geminiKey')&&!document.querySelector('#openaiKey'),'No cloud key UI');
+ check(document.querySelector('#geminiKey')?.type==='password'&&!document.querySelector('#openaiKey'),'Gemini key field is masked; no other cloud key UI');check(state.settings.visionProvider==='ollama'&&!state.settings.keys.gemini.saved,'Gemini is opt-in: default stays local with no key');
  await api('settings:save',{keys:{epidemic:'foley-demo-epidemic-key-never-valid'}});
  await refreshStatus();await openSettings();
  check(!$('#epidemicKey').value&&$('#epidemicKeyStatus').textContent.includes('••'),'Key remains masked');
