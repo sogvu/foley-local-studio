@@ -17,7 +17,7 @@ const PRICES = {
 };
 const UNKNOWN_PRICE = {input: 3.00, output: 15.00};
 // Video tokens per frame at low media resolution and audio tokens per second (ai.google.dev video guide).
-const FRAME_TOKENS_LOW = 66, AUDIO_TOKENS_PER_SECOND = 32, PROMPT_TOKENS = 1500, OUTPUT_TOKENS_ESTIMATE = 3000, MAX_OUTPUT_TOKENS = 4096;
+const FRAME_TOKENS_LOW = 66, AUDIO_TOKENS_PER_SECOND = 32, PROMPT_TOKENS = 1500, OUTPUT_TOKENS_ESTIMATE = 3000, MAX_OUTPUT_TOKENS = 8192;
 const MAX_INLINE_BYTES = 14 * 1024 * 1024;
 const LIMITS = Object.freeze({
   geminiFps: {min: 1, max: 10, def: 5, integer: true},
@@ -163,7 +163,7 @@ function choicePrompt(event, candidates) {
 }
 async function chooseSfx({key, model, fallback, event, candidates, fetcher = fetch, signal}) {
   const body = {contents: [{role: 'user', parts: [{text: choicePrompt(event, candidates.slice(0, 10))}]}],
-    generationConfig: {temperature: 0, responseMimeType: 'application/json', responseSchema: CHOICE_SCHEMA, maxOutputTokens: 1024}};
+    generationConfig: {temperature: 0, responseMimeType: 'application/json', responseSchema: CHOICE_SCHEMA, maxOutputTokens: 4096}};
   return withFallback(m => generate({key, model: m, body, fetcher, signal, timeout: 60000}), model, fallback);
 }
 
