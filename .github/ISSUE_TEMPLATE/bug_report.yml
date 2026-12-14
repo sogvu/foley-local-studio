@@ -1,0 +1,82 @@
+name: Báo lỗi
+description: Báo lỗi khi dựng âm, chạy AI local, dùng Epidemic hoặc xuất WAV.
+title: "[Lỗi] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Cảm ơn bạn đã báo lỗi. **Không đưa API key, video hoặc file SFX riêng vào issue này.** Nếu cần, mô tả tên file hoặc kích thước thay vì đính kèm nội dung.
+  - type: input
+    id: version
+    attributes:
+      label: Phiên bản Foley Local Studio
+      description: Xem trong tên thư mục portable hoặc trong package.json (ví dụ 0.5.0).
+      placeholder: "0.5.0"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Phiên bản Windows và cấu hình máy
+      placeholder: "Windows 11 · RAM 16 GB · GTX 1650"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Khu vực gặp lỗi
+      options:
+        - Mở video / xem trước
+        - AI local (Ollama) và phân tích hình
+        - Chọn SFX từ kho local
+        - Tìm và tải từ Epidemic Sound
+        - Nghe, trộn và timeline
+        - Chỉnh mốc (gain, trim, thời điểm)
+        - Lưu / mở dự án
+        - Xuất WAV hoặc XML
+        - Khác
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Các bước tái hiện
+      description: Mô tả từng bước để chúng tôi có thể làm lại lỗi.
+      placeholder: |
+        1. Mở video ...
+        2. Chọn nguồn SFX ...
+        3. Bấm ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Kết quả mong đợi
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Kết quả thực tế
+      description: Mô tả điều đã xảy ra, kèm thông báo lỗi trong app nếu có.
+    validations:
+      required: true
+  - type: textarea
+    id: sfx
+    attributes:
+      label: Với lỗi chọn âm, mô tả hành động và âm bạn kỳ vọng
+      description: Ví dụ "cửa gỗ đóng sầm, cần tiếng cửa gỗ đập vào khung" — không cần đính kèm âm gốc.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Nhật ký hoặc ảnh chụp màn hình
+      description: Dán đoạn log liên quan hoặc đính kèm ảnh. Kiểm tra không có API key trước khi gửi.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Xác nhận
+      options:
+        - label: Tôi đã kiểm tra không có API key hoặc dữ liệu riêng trong nội dung này.
+          required: true
+        - label: Tôi đã thử lại sau khi đóng và mở lại ứng dụng.

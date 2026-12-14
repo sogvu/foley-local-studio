@@ -1,0 +1,30 @@
+name: Góp ý tính năng
+description: Đề xuất cải thiện luồng dựng âm, giao diện hoặc xuất Premiere.
+title: "[Góp ý] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: Bạn đang cố làm gì?
+      description: Mô tả công việc dựng video, không chỉ giải pháp.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Đề xuất
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Cách làm khác bạn đã thử
+  - type: checkboxes
+    id: principles
+    attributes:
+      label: Phù hợp nguyên tắc dự án
+      description: Dự án ưu tiên ít âm, đúng hành động và quyền duyệt của Editor.
+      options:
+        - label: Không tự thêm âm nếu chưa đủ căn cứ; mốc AI luôn ở trạng thái chưa duyệt.
+          required: true

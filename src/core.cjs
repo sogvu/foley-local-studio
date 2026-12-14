@@ -222,6 +222,27 @@ class Engine {
     if (silenceStart !== null) silence.push({ start: silenceStart, end: video.duration });
     return { cuts: times, silence: video.hasAudio ? silence : [{ start: 0, end: video.duration }], note: 'Điểm cắt cảnh và đoạn gần im lặng là gợi ý kỹ thuật; chưa xác định hành động hoặc chất lượng âm gốc.' };
   }
+  // One trimmed WAV per approved cue (gain and fades baked in) for placing clips on a Premiere timeline.
+  // Sequential FFmpeg calls, one at a time; files go into a fresh folder under outputRoot.
+  async renderCues(video, rawEvents, outputRoot) {
+    const events = validateEvents(rawEvents, video, this.library);
+    for (const event of events) await fs.access(event.path);
+    outputRoot = path.resolve(outputRoot); await fs.mkdir(outputRoot, { recursive: true });
+    const output = await fs.mkdtemp(path.join(outputRoot, 'Cues-')), cues = [];
+    const base = ['-hide_banner', '-loglevel', 'error', '-nostdin'];
+    try {
+      for (const [index, event] of events.entries()) {
+        if (this.cancelled) throw new Error('Đã hủy xuất SFX cho Premiere.');
+        const fade = Math.min(event.fadeMs / 1000, event.duration / 2);
+        const safe = normalize(event.query || event.name || 'sfx').replace(/ /g, '-').slice(0, 40) || 'sfx';
+        const file = path.join(output, `${String(index + 1).padStart(3, '0')}_${event.layer}_${event.time.toFixed(3)}s_${safe}.wav`);
+        await this.run(this.ffmpeg, [...base, '-i', event.path, '-vn', '-af', `atrim=start=${event.trimIn}:duration=${event.duration},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${event.gainDb}dB,afade=t=in:st=0:d=${fade},afade=t=out:st=${Math.max(0, event.duration - fade)}:d=${fade}`, '-t', String(event.duration), '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s24le', '-y', file]);
+        cues.push({ id: event.id, file, time: event.time, duration: event.duration, layer: event.layer, gainDb: event.gainDb, query: event.query, name: event.name });
+        this.progress(`Xuất SFX cho Premiere ${index + 1}/${events.length}`, (index + 1) * 100 / events.length);
+      }
+      return { output, cues };
+    } catch (error) { await fs.rm(output, { recursive: true, force: true }).catch(() => {}); throw error; }
+  }
   async export(video, rawEvents, outputRoot, options = {}) {
     const events = validateEvents(rawEvents, video, this.library);
     // Check every source before creating a deliverable directory.
@@ -249,10 +270,12 @@ class Engine {
             filters.push(`[${index}:a:0]atrim=start=${event.trimIn}:duration=${event.duration},asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,volume=${event.gainDb}dB,afade=t=in:st=0:d=${fade},afade=t=out:st=${Math.max(0, event.duration - fade)}:d=${fade},adelay=${Math.round(event.time * 48000)}S:all=1[a${index}]`);
             labels.push(`[a${index}]`);
           });
-          filters.push(`${labels.join('')}amix=inputs=${batch.length}:normalize=0:dropout_transition=0,apad,atrim=duration=${video.duration}[out]`);
-          const script = path.join(temp, `${layer}-${start}.txt`), chunk = path.join(temp, `${layer}-${start}.wav`);
-          await fs.writeFile(script, filters.join(';\n'));
-          await this.run(this.ffmpeg, [...args, '-/filter_complex', script, '-map', '[out]', '-ar', '48000', '-ac', '2', '-c:a', 'pcm_f32le', '-threads', '2', '-y', chunk]); chunks.push(chunk);
+          filters.push(`${labels.join('')}amix=inputs=${batch.length}:normalize=0:dropout_transition=0,apad=whole_len=${Math.round(video.duration * 48000)}[out]`);
+          // Filtergraph truyền thẳng qua -filter_complex: cú pháp -/filter_complex (đọc từ file) không có ở mọi bản FFmpeg.
+          // Một lô tối đa 24 mốc nên dòng lệnh vẫn ngắn.
+          const chunk = path.join(temp, `${layer}-${start}.wav`);
+          // apad=whole_len chặn độ dài; -t chặn phần mốc vượt cuối video. atrim=duration sau apad không cắt đúng trên FFmpeg 6.1.
+          await this.run(this.ffmpeg, [...args, '-filter_complex', filters.join(';'), '-map', '[out]', '-t', String(video.duration), '-ar', '48000', '-ac', '2', '-c:a', 'pcm_f32le', '-threads', '2', '-y', chunk]); chunks.push(chunk);
           this.progress(`Ghép ${label}: ${Math.min(start + 24, selected.length)}/${selected.length}`, layer === 'foley' ? 30 : 60);
         }
         const target = path.join(output, filename);
@@ -260,8 +283,7 @@ class Engine {
         else {
           const args = [...base]; chunks.forEach(chunk => args.push('-i', chunk));
           const filter = `${chunks.map((_, i) => `[${i}:a:0]`).join('')}amix=inputs=${chunks.length}:normalize=0:dropout_transition=0,alimiter=limit=0.891251:level=false:latency=true[out]`;
-          const script = path.join(temp, `${layer}-final.txt`); await fs.writeFile(script, filter);
-          await this.run(this.ffmpeg, [...args, '-/filter_complex', script, '-map', '[out]', '-t', String(video.duration), ...wav, '-y', target]);
+          await this.run(this.ffmpeg, [...args, '-filter_complex', filter, '-map', '[out]', '-t', String(video.duration), ...wav, '-y', target]);
         }
         stems.push({ name: label, path: target });
       }

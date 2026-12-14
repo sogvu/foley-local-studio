@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <strong>Foley Local Studio</strong>
+    <span id="connection" class="pill">Đang kết nối…</span>
+  </header>
+  <p id="status" class="status"></p>
+
+  <section class="step">
+    <h2>1 · Gắn SFX</h2>
+    <p class="hint">Chọn một clip video trên timeline, rồi bấm nút dưới. Foley Local Studio sẽ mở clip, AI xem hình và gắn SFX (chưa duyệt).</p>
+    <button id="send" class="primary">✦ Gắn SFX cho clip đang chọn</button>
+    <p id="clipInfo" class="info"></p>
+  </section>
+
+  <section class="step">
+    <h2>2 · Nghe duyệt trong Foley</h2>
+    <p class="hint">Nghe từng mốc trong Foley Local Studio, chỉnh nếu cần, tích “Đã duyệt”. Chỉ mốc đã duyệt mới được đưa về Premiere.</p>
+  </section>
+
+  <section class="step">
+    <h2>3 · Đưa vào timeline</h2>
+    <p class="hint">Đặt mỗi SFX đã duyệt thành một clip riêng trên 2 track audio mới (Foley, SFX), đúng thời điểm theo clip. Âm lượng và fade đã có sẵn trong file.</p>
+    <button id="place" class="primary" disabled>⤓ Đưa SFX đã duyệt vào timeline</button>
+  </section>
+
+  <details>
+    <summary>Kết nối</summary>
+    <p class="hint">Panel đọc mã kết nối từ Foley Local Studio trên máy này (chỉ 127.0.0.1). Nếu báo sai mã, mở Foley Local Studio rồi bấm Kết nối lại.</p>
+    <button id="reconnect">Kết nối lại</button>
+  </details>
+  <script src="main.js"></script>
+</body>
+</html>
