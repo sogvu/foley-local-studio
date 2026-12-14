@@ -11,7 +11,7 @@ async function fixture(t){
  const proxyFile=path.join(dir,'proxy.mp4');await fs.writeFile(proxyFile,Buffer.alloc(2000));
  return {dir,video,engine,proxyFile,options:{provider:'gemini',geminiModel:'gemini-4-hydrogen',verifyMode:'motion'}};
 }
-const entry=(extra={})=>({timestamp:'00:03.4',subject:'dog',action:'lands',surface:'wood floor',query:'dog paw lands on wood floor',evidence:'front paws hit the floor',originalAudioHasSound:false,confidence:.9,...extra});
+const entry=(extra={})=>({timestamp:'00:03.4',subject:'dog',action:'lands',surface:'wood floor',query:'dog paw lands on wood floor',evidence:'front paws hit the floor',placement:'foreground',originalAudioHasSound:false,confidence:.9,...extra});
 
 test('Gemini key is encrypted with the Epidemic key, masked, and survives a reload; limits are validated',async t=>{
  const dir=await tmp(t,'settings'),p=protection(),s=new Settings(dir,p);await s.init();
@@ -101,4 +101,11 @@ test('Gemini SFX choice sends metadata only and its pick is validated against th
  const out=await gemini.chooseSfx({key:FAKE_KEY,model:'gemini-4-hydrogen',event:{query:'person falls on grass',subject:'man',surface:'grass'},candidates,
   fetcher:async(_u,init)=>{body=init.body;return Response.json({candidates:[{content:{parts:[{text:JSON.stringify({assetId:'a1',confidence:.9,trimIn:0,duration:1.2,reason:'khớp'})}]}}]});}});
  assert.ok(!body.includes('D:/secret'));assert.ok(!body.includes('inline_data'));assert.match(body,/Body fall on grass/);assert.equal(JSON.parse(out.text).assetId,'a1');
+});
+
+test('contacts far away or behind glass get no sound; the prompt asks for placement',async t=>{
+ const f=await fixture(t);assert.match(gemini.prompt(10),/behind_glass/);assert.ok(gemini.RESPONSE_SCHEMA.properties.events.items.required.includes('placement'));
+ const r=await ai.analyze(f.engine,f.video,f.options,new AbortController().signal,{geminiKey:FAKE_KEY,geminiProxy:async()=>f.proxyFile,motion:async()=>({present:false}),
+  geminiDescribe:async()=>({text:JSON.stringify({events:[entry(),entry({timestamp:'00:08.0',query:'sneaker footstep on tile',placement:'behind_glass'}),entry({timestamp:'00:15.0',query:'dog paw steps on grass',placement:'background'}),entry({timestamp:'00:20.0',query:'cup drops on tile',placement:undefined})]}),usage:{}})});
+ assert.equal(r.events.length,1);assert.ok(r.rejected.some(x=>/sau kính/.test(x.reason)));assert.ok(r.rejected.some(x=>/xa camera/.test(x.reason)));assert.ok(r.rejected.some(x=>/vị trí/.test(x.reason)));
 });

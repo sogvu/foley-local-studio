@@ -75,6 +75,7 @@ function prompt(duration) {
     'Rules:',
     '- An animal or object merely being visible is never a reason for a sound. Holding, petting, hugging, looking, sitting, lying, standing still, talking and camera moves are not events.',
     '- No animal voices, human voices, music, ambience, wind, whooshes or cartoon/meme effects.',
+    '- placement: "foreground" when the contact happens near the camera in the main space of the shot; "background" when it is far away; "behind_glass" when it is behind a window or glass door or in another room. A distant or muffled contact gets no added sound.',
     '- Set originalAudioHasSound=true when the clip\'s own audio already clearly carries that contact sound (the editor keeps the original audio as the main layer).',
     '- Few and natural: report only clear, important contacts, at most one per action, and at most ' + Math.max(1, Math.ceil(duration / 3)) + ' events. Several footsteps in a walk are one event at the first clear step. An empty list is a good answer when nothing clearly makes contact.',
     '- timestamp: the exact frame of contact as MM:SS.s (tenths of a second), from the start of this clip.',
@@ -86,8 +87,8 @@ function prompt(duration) {
 }
 const RESPONSE_SCHEMA = {type: 'OBJECT', properties: {events: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
   timestamp: {type: 'STRING'}, subject: {type: 'STRING'}, action: {type: 'STRING'}, surface: {type: 'STRING'}, query: {type: 'STRING'},
-  evidence: {type: 'STRING'}, originalAudioHasSound: {type: 'BOOLEAN'}, confidence: {type: 'NUMBER'}},
-  required: ['timestamp', 'subject', 'action', 'surface', 'query', 'evidence', 'originalAudioHasSound', 'confidence']}}}, required: ['events']};
+  evidence: {type: 'STRING'}, placement: {type: 'STRING', enum: ['foreground', 'background', 'behind_glass']}, originalAudioHasSound: {type: 'BOOLEAN'}, confidence: {type: 'NUMBER'}},
+  required: ['timestamp', 'subject', 'action', 'surface', 'query', 'evidence', 'placement', 'originalAudioHasSound', 'confidence']}}}, required: ['events']};
 
 // Low-resolution H.264 proxy (360 px short side, mono AAC) of one segment, cached beside the other analysis files.
 async function proxy(engine, video, segment) {
@@ -174,7 +175,7 @@ function entries(text) {
   if (!raw || !Array.isArray(raw.events)) throw Error('Kết quả Gemini thiếu danh sách events.');
   return raw.events.filter(e => e && typeof e === 'object').map(e => ({
     time: parseTimestamp(e.timestamp), subject: e.subject, action: e.action, surface: e.surface, query: typeof e.query === 'string' ? e.query.trim() : e.query,
-    evidence: e.evidence, reason: e.evidence, confidence: Number(e.confidence), originalAudioHasSound: e.originalAudioHasSound === true,
+    evidence: e.evidence, reason: e.evidence, confidence: Number(e.confidence), originalAudioHasSound: e.originalAudioHasSound === true, placement: ['foreground', 'background', 'behind_glass'].includes(e.placement) ? e.placement : 'unknown',
     kind: 'contact', visibleCause: true, layer: 'foley'}));
 }
 

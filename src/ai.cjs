@@ -5,7 +5,7 @@ const {stripCodeFences}=require('./utils.cjs');
 const PROMPT_VERSION='local-natural-v064-verify-mode-in-key';
 const {motionAt}=require('./motion.cjs');
 const gemini=require('./gemini.cjs');
-const GEMINI_PROMPT_VERSION='gemini-v1';
+const GEMINI_PROMPT_VERSION='gemini-v2-placement';
 // Keep model output and cached analysis on the same contact-only contract.
 const CONTACT_ACTION = /\b(?:footsteps?|footfalls?|steps?|impact(?:s|ing)?|hit(?:s|ting)?|thud(?:s|ding)?|tap(?:s|ping)?|splash(?:es|ing)?|splat(?:s|ting)?|rustl(?:e|es|ing)|crunch(?:es|ing)?|snap(?:s|ping)?|scrap(?:e|es|ing)|drag(?:s|ging)?|click(?:s|ing)?|clack(?:s|ing)?|slam(?:s|ming)?|knock(?:s|ing)?|squeak(?:s|ing)?|creak(?:s|ing)?|flap(?:s|ping)?|roll(?:s|ing)?|rattl(?:e|es|ing)|scratch(?:es|ing)?|slaps?|slapping|bangs?|banging|thumps?|thumping|clunks?|clunking|bumps?|bumping|pats?|patting|grinds?|grinding|crush(?:es|ing)?|pops?|popping|clangs?|clanging|dings?|dinging|land(?:s|ed|ing)?|drop(?:s|ped|ping)?|fall(?:s|ing)?|stomp(?:s|ing)?|walk(?:s|ing)?|run(?:s|ning)?|chew(?:s|ing)?|dig(?:s|ging)?|pawing)\b/i;
 const NON_CONTACT_SOUND = /\b(?:boing\w*|bonk\w*|cartoon\w*|memes?|whoosh\w*|swish\w*|chirp\w*|bark\w*|meow\w*|vocal\w*|speech|laugh\w*|ambien\w*|atmospher\w*|wind)\b/i;
@@ -113,6 +113,8 @@ function geminiEvents(list, segment) {
   for (const [index, entry] of list.entries()) {
     const label = {time: segment.start + (Number.isFinite(entry.time) ? entry.time : 0), query: String(entry.query || '')};
     if (!validContactEvent(entry, segment.duration)) { rejected.push({...label, reason: 'Gemini đưa ra mốc không đủ điều kiện tiếp xúc vật lý (hoặc độ chắc < 0,8); bỏ qua.'}); continue; }
+    // Only contacts in the main space of the shot get a sound; distant or behind-glass ones would sound fake.
+    if (entry.placement !== 'foreground') { rejected.push({...label, reason: entry.placement === 'behind_glass' ? 'Va chạm ở sau kính/cửa hoặc phòng khác; không chèn âm rõ.' : entry.placement === 'background' ? 'Va chạm ở xa camera; không chèn âm.' : 'Gemini không cho biết vị trí va chạm; bỏ qua cho chắc.'}); continue; }
     if (entry.originalAudioHasSound) { rejected.push({...label, reason: 'Gemini nghe thấy âm gốc đã có tiếng va chạm này; giữ âm gốc, không chèn.'}); continue; }
     const key = Math.round(entry.time * 2) + '|' + entry.query.toLowerCase();
     if (seen.has(key) || kept.length >= cap) { rejected.push({...label, reason: 'Trùng hoặc vượt số mốc tối đa cho đoạn này.'}); continue; }
