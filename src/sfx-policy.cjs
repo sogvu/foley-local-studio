@@ -1,5 +1,6 @@
 'use strict';
 const {normalize} = require('./core.cjs');
+const {isCartoon, cartoonCompatible} = require('./sfx-style.cjs');
 
 // These are explicit metadata contradictions, not proof of what the file sounds like.
 const MATERIALS = [
@@ -48,6 +49,8 @@ function natural(asset) {
 }
 function oneShot(event) { return categories(normalize(event.query || ''), ACTIONS).some(action => ONE_SHOT.includes(action)); }
 function compatible(event, asset) {
+  // A cartoon accent (sfx-style.cjs) is matched on its own terms: the file must name that accent.
+  if (isCartoon(event)) return cartoonCompatible(event, asset, musicOrVoice);
   if (!natural(asset)) return false;
   const query = normalize(event.query), metadata = normalize((asset.name || asset.title || '') + ' ' + (asset.tags || ''));
   if (/\b(?:barking|meow\w*|chirp\w*|mooing|growl\w*|roar\w*|vocal\w*|speech|laugh\w*|ambien\w*|atmospher\w*)\b/.test(metadata)) return false;
