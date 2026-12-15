@@ -1,4 +1,7 @@
-# Hướng dẫn dùng SFX cho video tổng hợp funny animals
+# Hướng dẫn dùng SFX cho video tổng hợp funny animals — phong cách "Tự nhiên"
+
+> Từ 2026-12-15, phong cách mặc định là **Hoạt hình**: xem [sfx-style-cartoon.md](sfx-style-cartoon.md).
+> Tài liệu này mô tả phong cách "Tự nhiên", vẫn chọn được trong ứng dụng.
 
 > Nguồn: **một video tham khảo** do chủ dự án gửi: “These Big Dogs Are Basically Oversized Toddlers!”
 > (kênh Funny Pet's Life, 11:15, xem ngày 2026-12-09). Chỉ có một video, nên đây là quan sát về **một
