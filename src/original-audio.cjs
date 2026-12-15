@@ -50,4 +50,4 @@ async function originalSoundAt(engine, video, time, options = {}) {
   } finally { await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }
 
-module.exports = { transientAt, originalSoundAt, DEFAULTS };
+module.exports = { transientAt, originalSoundAt, frameDb, RATE, FRAME, DEFAULTS };

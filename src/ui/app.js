@@ -268,7 +268,7 @@ $('#autoSound').addEventListener('click', () => task('AI đang xem video, chọn
   for (const asset of result.assets) state.assets.set(asset.id, asset);
   for (const event of result.events) {
     const old = state.events.find(e => e.id === event.id || Math.abs(e.time - event.time) < .25 && (e.query.toLowerCase().trim() === event.query.toLowerCase().trim() || e.sfxId === event.sfxId && e.layer === event.layer));
-    if (old) { if (!old.sfxId && !old.approved) { Object.assign(old, { sfxId: event.sfxId, name: event.name, path: event.path, trimIn: event.trimIn, duration: event.duration, gainDb: event.gainDb, autoAssigned: true, selectionReason: event.selectionReason, selectionConfidence: event.selectionConfidence }); filled++; } }
+    if (old) { if (!old.sfxId && !old.approved) { Object.assign(old, { time: event.time, actionTime: event.actionTime, anchorSec: event.anchorSec, anchorKind: event.anchorKind, timingMethod: event.timingMethod, sfxId: event.sfxId, name: event.name, path: event.path, trimIn: event.trimIn, duration: event.duration, gainDb: event.gainDb, autoAssigned: true, selectionReason: event.selectionReason, selectionConfidence: event.selectionConfidence }); filled++; } }
     else { state.events.push(event); added++; }
   }
   let waiting = 0;
@@ -288,12 +288,12 @@ $('#autoSound').addEventListener('click', () => task('AI đang xem video, chọn
 async function findSound(id) {
   const event = state.events.find(e => e.id === id); if (!event || event.sfxId) return;
   await task('Đang tìm âm cho mốc ' + clock(event.time) + '…', async () => {
-    const result = await api('autosound:event', { ...event }, autoInput());
+    const result = await api('autosound:event', { ...event, time: Number.isFinite(event.actionTime) ? event.actionTime : event.time }, autoInput());
     for (const asset of result.assets) state.assets.set(asset.id, asset);
     const found = result.events[0], target = state.events.find(e => e.id === id);
     const used = `${result.usage.searches || 0} lượt tìm Epidemic · ${result.usage.downloads || 0} file tải mới`;
     if (found && target && !target.sfxId) {
-      Object.assign(target, { sfxId: found.sfxId, name: found.name, path: found.path, trimIn: found.trimIn, duration: found.duration, gainDb: found.gainDb, fadeMs: found.fadeMs, approved: false, autoAssigned: true, selectionReason: found.selectionReason, selectionConfidence: found.selectionConfidence, unmatchedReason: undefined });
+      Object.assign(target, { time: found.time, actionTime: found.actionTime, anchorSec: found.anchorSec, anchorKind: found.anchorKind, sfxId: found.sfxId, name: found.name, path: found.path, trimIn: found.trimIn, duration: found.duration, gainDb: found.gainDb, fadeMs: found.fadeMs, approved: false, autoAssigned: true, selectionReason: found.selectionReason, selectionConfidence: found.selectionConfidence, unmatchedReason: undefined });
       changed(); renderEvents(); toast(`Đã gắn ${found.name || 'SFX'} cho mốc ${clock(target.time)} · ${used}. Nghe và duyệt trước khi xuất.`, true);
     } else {
       const reason = result.unmatched[0]?.reason || 'Chưa có SFX phù hợp.'; if (target) { target.unmatchedReason = reason; renderEvents(); }
@@ -401,6 +401,9 @@ $('#events').addEventListener('change', event => {
     if (value !== null && !Number.isFinite(value)) { toast('Giá trị phải là số.'); renderEvents(); return; }
     if (field === 'time' && (value < 0 || value >= state.video.duration) || field === 'gainDb' && (value < -60 || value > 12) || field === 'trimIn' && value < 0 || field === 'duration' && value !== null && value <= 0) { toast('Giá trị nằm ngoài phạm vi cho phép.'); renderEvents(); return; }
   }
+  // Keep the hit point of an anchored cue in step with the Editor's edits (moving or trimming the sound moves its hit).
+  if (Number.isFinite(e.actionTime) && field === 'time') e.actionTime = +(e.actionTime + value - e.time).toFixed(3);
+  if (Number.isFinite(e.actionTime) && field === 'trimIn') { e.anchorSec = Math.max(0, (e.anchorSec || 0) - (value - (e.trimIn || 0))); e.actionTime = +(e.time + e.anchorSec).toFixed(3); }
   e[field] = value; if (field !== 'approved') e.approved = false; changed();
   if (field === 'query') { $('#search').value = e.query; searchAssets(e.query); }
   renderEvents();
@@ -414,7 +417,7 @@ document.addEventListener('click', async event => {
   const preview = event.target.closest('[data-preview]');
   if (preview) { if (state.page === 'edit') setInspector('sound', true); const asset = state.assets.get(preview.dataset.preview); await task('Chuẩn bị nghe thử SFX…', async () => { const audio = await api('asset:preview', asset.id); $('#audition').src = audio.url; $('#auditionName').textContent = asset.name + (audio.limited ? ' · 60 giây đầu' : ''); await $('#audition').play(); $('#status').textContent = 'Đang nghe thử SFX.'; }); }
   const use = event.target.closest('[data-use]');
-  if (use) { const e = state.events.find(e => e.id === state.selected), asset = state.assets.get(use.dataset.use); if (!e) { toast('Hãy chọn hoặc tạo một mốc trước.'); return; } e.sfxId = asset.id; e.name = asset.name; e.trimIn = 0; e.duration = null; e.approved = false; e.autoAssigned = false; e.selectionReason = ''; e.selectionConfidence = null; changed(); renderEvents(); setInspector('marker', true); }
+  if (use) { const e = state.events.find(e => e.id === state.selected), asset = state.assets.get(use.dataset.use); if (!e) { toast('Hãy chọn hoặc tạo một mốc trước.'); return; } if (Number.isFinite(e.actionTime)) e.time = e.actionTime; e.anchorSec = 0; e.anchorKind = ''; e.sfxId = asset.id; e.name = asset.name; e.trimIn = 0; e.duration = null; e.approved = false; e.autoAssigned = false; e.selectionReason = ''; e.selectionConfidence = null; changed(); renderEvents(); setInspector('marker', true); }
   const tagsButton = event.target.closest('[data-save-tags]');
   if (tagsButton) { const assetId = tagsButton.dataset.saveTags, input = [...document.querySelectorAll('[data-tags]')].find(i => i.dataset.tags === assetId); await task('Lưu thẻ tìm kiếm…', async () => { state.assets.set(assetId, await api('library:tags', assetId, input.value)); $('#status').textContent = 'Đã lưu thẻ SFX trong dữ liệu ứng dụng.'; }); }
 });

@@ -11,13 +11,14 @@ const DEFAULTS = Object.freeze({ before: 0.75, after: 1.25, searchBefore: 0.25, 
 
 // Mean difference after the best global shift; with blocks > 0, the largest block mean instead, so a small
 // subject in a wide shot (a person falling far from the camera) still shows up.
-function shiftDiff(a, b, w, h, blocks = 0) {
+function shiftDiff(a, b, w, h, blocks = 0, out = null) {
   let best = Infinity, bestShift = [0, 0];
   for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
     let sum = 0, count = 0;
     for (let y = 4; y < h - 4; y += 2) for (let x = 4; x < w - 4; x += 2) { sum += Math.abs(a[y * w + x] - b[(y + dy) * w + x + dx]); count++; }
     if (sum / count < best) { best = sum / count; bestShift = [dx, dy]; }
   }
+  if (out) out.global = best;
   if (!blocks) return best;
   const [dx, dy] = bestShift, cols = blocks, rows = Math.max(1, Math.round(blocks * h / w)), bw = (w - 8) / cols, bh = (h - 8) / rows;
   let top = 0;
@@ -30,6 +31,19 @@ function shiftDiff(a, b, w, h, blocks = 0) {
 }
 function median3(values) { return values.map((_, i) => { const s = values.slice(Math.max(0, i - 1), i + 2).sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; }); }
 function median(values) { const s = [...values].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : 0; }
+
+// A scene cut changes the whole picture between two frames, even after the best small shift, and only for
+// that one frame pair. A fast subject changes part of the picture over several frames.
+// global[i] is the whole-frame difference after the best shift between frame i and i+1, at times[i].
+const CUT = Object.freeze({ minDiff: 28, overBase: 4 });
+function cutsIn(global, times, options = {}) {
+  const o = { ...CUT, ...options }, base = median(global), cuts = [];
+  for (let i = 0; i < global.length; i++) {
+    const v = global[i], prev = global[i - 1] ?? 0, next = global[i + 1] ?? 0;
+    if (v >= o.minDiff && v >= o.overBase * Math.max(1, base) && v >= 2 * prev && v >= 2 * next) cuts.push(+times[i].toFixed(3));
+  }
+  return cuts;
+}
 
 // curve[i] is the motion between frame i and i+1, at times[i] (seconds, absolute).
 function impactAt(curve, times, cue, options = {}) {
@@ -56,10 +70,10 @@ async function motionAt(engine, video, cue, options = {}) {
   try {
     const file = path.join(dir, 'f.raw');
     await engine.run(engine.ffmpeg, ['-hide_banner', '-loglevel', 'error', '-nostdin', '-ss', String(start), '-t', String(length), '-i', video.path, '-an', '-vf', `scale=${W}:${h},format=gray`, '-f', 'rawvideo', '-threads', '2', '-y', file]);
-    const raw = await fs.readFile(file), size = W * h, count = Math.floor(raw.length / size), curve = [], times = [];
-    for (let i = 1; i < count; i++) { curve.push(shiftDiff(raw.subarray((i - 1) * size, i * size), raw.subarray(i * size, (i + 1) * size), W, h, o.blocks)); times.push(start + i / fps); }
-    return impactAt(curve, times, cue, o);
+    const raw = await fs.readFile(file), size = W * h, count = Math.floor(raw.length / size), curve = [], global = [], times = [];
+    for (let i = 1; i < count; i++) { const d = {}; curve.push(shiftDiff(raw.subarray((i - 1) * size, i * size), raw.subarray(i * size, (i + 1) * size), W, h, o.blocks, d)); global.push(d.global); times.push(start + i / fps); }
+    return { ...impactAt(curve, times, cue, o), cuts: cutsIn(global, times) };
   } finally { await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }
 }
 
-module.exports = { impactAt, motionAt, DEFAULTS };
+module.exports = { impactAt, motionAt, cutsIn, DEFAULTS };
