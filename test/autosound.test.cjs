@@ -74,3 +74,24 @@ test('contact events without a match come back as unapproved "no sound yet" plac
  await assert.rejects(auto.findForEvent(f.engine,f.video,{id:'x',time:9,query:'step'},options,new AbortController().signal,dependencies),/Thời điểm/);
  await assert.rejects(auto.findForEvent(f.engine,f.video,{id:'x',time:1,query:' '},options,new AbortController().signal,dependencies),/mô tả âm/);
 });
+test('Gemini busy while choosing files: the local model picks instead, Gemini is asked once, fallback picks are not cached',async t=>{
+ const f=await fixture(t),later={...f.event,id:'e3',time:4.5};let geminiCalls=0,localCalls=0;
+ const busy=Object.assign(Error('Máy chủ Gemini đang quá tải (HTTP 503).'),{status:503});
+ const dependencies={geminiKey:'AIzaFAKE-test-key-not-real-000000000000',vision:{analyze:async()=>({events:[f.event,later],usage:{localCalls:0,cacheHits:0},partial:false})},
+  fetcher:async()=>{throw Error('no network in test');},geminiChoose:async()=>{geminiCalls++;throw busy;},
+  localChat:async(model,messages)=>{localCalls++;assert.equal(model,'qwen3-vl:2b-instruct');const data=JSON.parse(messages[0].content.split('DATA_JSON\n')[1]);return {text:JSON.stringify({assetId:data.candidates[0].assetId,confidence:.9,trimIn:0,duration:.4,reason:'fixture'})};}};
+ const options={provider:'gemini',geminiModel:'gemini-4-hydrogen',model:'qwen3-vl:2b-instruct',sfxSource:'local',maxSearches:1,maxDownloads:1};
+ const result=await auto.analyze(f.engine,f.video,options,new AbortController().signal,dependencies);
+ assert.equal(geminiCalls,1,'Gemini is not asked again after it reported busy');assert.equal(localCalls,2);
+ assert.equal(result.events.length,2);assert.equal(result.placeholders.length,0);assert.ok(result.events.every(e=>e.choiceFallback==='local'&&e.approved===false));
+ assert.match(result.events[0].selectionReason,/AI local chọn thay/);assert.match(result.warning,/Gemini bận/);assert.equal(result.usage.localChoiceFallbacks,2);
+ await assert.rejects(fs.readdir(path.join(f.dir,'agent-selection')),'fallback picks leave no cache, so the next run asks Gemini again');
+});
+test('Gemini key or request errors while choosing files are not hidden by the local fallback',async t=>{
+ const f=await fixture(t);let localCalls=0;
+ const denied=Object.assign(Error('Gemini từ chối key (HTTP 403).'),{status:403});
+ const dependencies={geminiKey:'AIzaFAKE-test-key-not-real-000000000000',vision:{analyze:async()=>({events:[f.event],usage:{localCalls:0,cacheHits:0},partial:false})},
+  fetcher:async()=>{throw Error('no network in test');},geminiChoose:async()=>{throw denied;},localChat:async()=>{localCalls++;return {text:'{}'};}};
+ const result=await auto.analyze(f.engine,f.video,{provider:'gemini',geminiModel:'gemini-4-hydrogen',model:'qwen3-vl:2b-instruct',sfxSource:'local',maxSearches:1,maxDownloads:1},new AbortController().signal,dependencies);
+ assert.equal(localCalls,0);assert.equal(result.partial,true);assert.match(result.warning,/403/);assert.equal(result.placeholders.length,1);
+});
