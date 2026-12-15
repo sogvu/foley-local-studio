@@ -68,11 +68,16 @@ async function assetAnchor(engine, asset, dependencies = {}) {
 // Where the cue starts and which part of the file it plays, so the anchor lands on actionTime.
 // pickIn: the file offset the model chose (usually 0). Uses the file anchor only when the pick starts at or
 // before the sound itself; a pick from later in a long file keeps its own start (lead 0).
+// An anchor far into the file (a long take with many hits, a loud bit late in a clip) is not trusted:
+// the cue then starts on the action with the leading silence trimmed (lead 0).
+const MAX_LEAD = Object.freeze({ onset: 0.5, peak: 1.5, end: 10 });
 function placement(anchor, pickIn, actionTime) {
   if (!anchor || pickIn > anchor.headSec + 0.05 || anchor.anchorSec < pickIn) return null;
-  let trimIn = Math.max(pickIn, anchor.headSec), lead = Math.max(0, anchor.anchorSec - trimIn), start = actionTime - lead;
+  let trimIn = Math.max(pickIn, anchor.headSec), lead = Math.max(0, anchor.anchorSec - trimIn);
+  if (lead > (MAX_LEAD[anchor.kind] ?? MAX_LEAD.onset)) lead = 0;
+  let start = actionTime - lead;
   if (start < 0) { trimIn += -start; lead += start; start = 0; }
   return { time: +start.toFixed(3), trimIn: +trimIn.toFixed(3), lead: +lead.toFixed(3) };
 }
 
-module.exports = { ANCHOR_VERSION, anchorKind, envelopeAnchor, cachedAnchor, assetAnchor, placement, measure };
+module.exports = { MAX_LEAD, ANCHOR_VERSION, anchorKind, envelopeAnchor, cachedAnchor, assetAnchor, placement, measure };

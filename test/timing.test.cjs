@@ -27,9 +27,11 @@ test('an onset that agrees with the motion peak wins; motion alone moves the cue
   assert.equal(r.method, 'motion'); assert.equal(r.time, 5.2);
   r = snapTime({ cue: 5.0, motion: { present: false }, onsets: [{ time: 5.1, riseDb: 7, overBedDb: 7 }] });
   assert.equal(r.method, 'ai', 'a weak onset alone does not move the cue'); assert.equal(r.time, 5.0);
-  r = snapTime({ cue: 5.0, motion: null, onsets: [{ time: 5.25, riseDb: 14, overBedDb: 15 }] });
-  assert.equal(r.method, 'audio'); assert.equal(r.time, 5.25);
-  r = snapTime({ cue: 5.0, motion: null, onsets: [{ time: 4.8, riseDb: 14, overBedDb: 15 }, { time: 5.2, riseDb: 14, overBedDb: 15 }] });
+  r = snapTime({ cue: 5.0, motion: null, onsets: [{ time: 5.12, riseDb: 14, overBedDb: 15 }] });
+  assert.equal(r.method, 'audio'); assert.equal(r.time, 5.12);
+  r = snapTime({ cue: 5.0, motion: null, onsets: [{ time: 5.3, riseDb: 14, overBedDb: 15 }] });
+  assert.equal(r.method, 'ai', 'a loud sound 0.3 s away (a bark, a voice) alone does not move the cue');
+  r = snapTime({ cue: 5.0, motion: null, onsets: [{ time: 4.9, riseDb: 14, overBedDb: 15 }, { time: 5.1, riseDb: 14, overBedDb: 15 }] });
   assert.equal(r.method, 'ai', 'several strong onsets (music beats) do not move the cue');
 });
 

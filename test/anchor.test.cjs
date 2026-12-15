@@ -26,9 +26,10 @@ test('impact: anchor is the attack after leading silence; whoosh: the peak; rise
 test('placement puts the anchor on the action time and trims the head when the cue would start before 0', () => {
   const a = { anchorSec: 0.3, headSec: 0.25 };
   assert.deepEqual(placement(a, 0, 2.0), { time: 1.95, trimIn: 0.25, lead: 0.05 });
-  const whoosh = { anchorSec: 0.6, headSec: 0.05 };
+  const whoosh = { kind: 'peak', anchorSec: 0.6, headSec: 0.05 };
   assert.deepEqual(placement(whoosh, 0, 0.2), { time: 0, trimIn: 0.4, lead: 0.2 });
   assert.equal(placement(a, 3, 2.0), null, 'a pick from later in a long file keeps its own start');
+  assert.deepEqual(placement({ kind: 'peak', anchorSec: 4.49, headSec: 0.73 }, 0, 10), { time: 10, trimIn: 0.73, lead: 0 }, 'a peak 3.8 s into the sound is not trusted');
 });
 
 test('anchors are cached in the SFX index and measured again only when the file changes', async () => {

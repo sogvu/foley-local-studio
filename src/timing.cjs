@@ -15,7 +15,8 @@ const DEFAULTS = Object.freeze({
   before: 0.35, after: 0.35,   // search window around the AI time (s)
   agree: 0.1,                  // an audio onset this close to the motion peak confirms it
   minRiseDb: 6, minDb: -55, minOverBedDb: 6, // a (possibly quiet) audio onset
-  aloneRiseDb: 10, aloneOverBedDb: 10,        // an onset strong enough to move a cue without motion
+  aloneRiseDb: 10, aloneOverBedDb: 10,        // an onset strong enough to move a cue without motion ...
+  aloneWindow: 0.15,                          // ... but only this close: a bark or a voice 0.3 s away is not the contact
   pad: 0.6,                    // audio decoded around the AI time (s)
 });
 const STEP = FRAME / RATE; // 10 ms
@@ -52,7 +53,7 @@ function snapTime({ cue, motion = null, onsets = [], cuts = [], duration = Infin
     if (near) return moved(near.time, 'audio+motion', `Khớp tiếng bật trong âm gốc (${near.riseDb} dB) trùng đỉnh chuyển động.`);
     return moved(peak, 'motion', 'Khớp đỉnh chuyển động trong hình (chuyển động nhanh rồi dừng).');
   }
-  const strong = heard.filter(x => x.riseDb >= o.aloneRiseDb && x.overBedDb >= o.aloneOverBedDb);
+  const strong = heard.filter(x => x.riseDb >= o.aloneRiseDb && x.overBedDb >= o.aloneOverBedDb && Math.abs(x.time - cue) <= o.aloneWindow);
   if (strong.length === 1) return moved(strong[0].time, 'audio', `Khớp tiếng bật rõ trong âm gốc (${strong[0].riseDb} dB); hình không có đỉnh chuyển động.`);
   if (strong.length > 1) return keep('Âm gốc có nhiều tiếng bật quanh mốc (có thể là nhạc); giữ thời điểm AI.');
   return keep('Không thấy tiếng bật hay đỉnh chuyển động rõ quanh mốc; giữ thời điểm AI.');
