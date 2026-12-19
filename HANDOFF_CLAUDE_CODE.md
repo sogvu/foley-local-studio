@@ -6,6 +6,21 @@ Tài liệu này được tạo theo yêu cầu bàn giao hiện trạng, không
 
 ## Cập nhật mới nhất — chat Codex chính đọc phần này trước
 
+### Bàn giao toàn bộ nguồn sang Claude — 08/12/2026
+
+**Đọc phần này thay cho số liệu lịch sử phía dưới.** Người dùng yêu cầu đẩy full code để chuyển sang Claude đọc và sửa. Nhánh đầy đủ là **codex/claude-audio-foundation-20261208**, PR: https://github.com/sogvu/foley-local-studio/pull/1. main vẫn là bản ổn định cũ hơn; master trên remote là snapshot foundation trước các sửa đổi shared utils.
+
+Đã đối chiếu toàn bộ cây nguồn local với checkout xuất bản; mã app, test, scripts, specs, Spec Kit và tài liệu cần thiết đều có trên nhánh bàn giao. File chọn feature local của Spec Kit được gitignore; runtime/binary có script setup riêng. Không đưa key, kho SFX, video, dự án hay cache lên GitHub.
+
+Mã nguồn gần nhất trước lần bàn giao tài liệu: commit 2288861. Các sửa đổi mới nhất của Claude gồm utils.cjs và refactor 7 module, bỏ hàm validator trùng, cùng 8 tài liệu draft specs/005-epidemic-resilience. Không có bằng chứng resilience đã được triển khai. Bản ZIP 0.5.1-preview.1 đã gửi trước đó dùng snapshot 512bd1a, **chưa chứa refactor mới**.
+
+**Kiểm chứng gần nhất: 66/67 test đạt, 1 lỗi, 0 skip**, với FFmpeg thật và âm thanh tổng hợp trên dữ liệu riêng. Lỗi: spectralCentroid vẫn null trong audio-features.test.cjs. Không chạy lại toàn bộ test chỉ cho thay đổi bàn giao tài liệu này; nguồn đã được đối chiếu không đổi từ lần kiểm thử đó.
+
+Ưu tiên sửa: (1) không chạy Promise.all FFmpeg cho toàn bộ kho; (2) trích đặc tính âm thật, không dùng MFCC/vector placeholder làm bằng chứng chất lượng; (3) hợp đồng embedding/cache và vị trí cache; (4) timeout dạng options object và cleanup ghi file lỗi; (5) giải thích điều kiện khóa nút Agent, cập nhật trạng thái Ollama phù hợp. Giữ connector Epidemic và kiểm thử contact/cache đã có. Xem docs/reviews/2026-12-08-claude-shared-utils-followup.md và CLAUDE.md để tiếp tục.
+
+Người dùng đã xác nhận Claude dừng sửa trong lần đồng bộ gần nhất. Codex chỉ bổ sung tài liệu bàn giao ở lượt hiện tại; Claude có thể tiếp tục sau khi kết thúc bàn giao. Không coi kết quả test giả lập là nghiệm thu model/Epidemic/nghe/Premiere thật.
+
+
 ### Phát hành được người dùng yêu cầu — 0.5.0
 
 Sau khi phát hiện có phiên sửa đồng thời, đã chờ người dùng xác nhận Claude Code dừng. Người dùng cập nhật package.json thành 0.5.0; đã giữ nguồn mới nhất, gồm settings bổ sung và fixture annotation, không thay về 0.4.1. Bản 0.5.0 đã build lại và UI smoke riêng đạt, tổng unit test 49/49. Launcher đã trỏ tới dist/Foley-Local-Studio-0.5.0-win-x64. Dữ liệu thật được đối chiếu không thay đổi; bản sao catalog khôi phục đủ 2.974 SFX/2 thư mục, không probe. Không kiểm thử API/model/loa/Premiere thật.
